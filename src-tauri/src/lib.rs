@@ -51,6 +51,42 @@ async fn github_auth_status(token: String) -> Result<AuthStatus, String> {
     })
 }
 
+#[tauri::command]
+async fn oauth_login_start(app: AppHandle) -> Result<github::OauthStart, String> {
+    let cfg = config::load_config(&app);
+    github::oauth_start(&cfg.oauth_client_id, "read:user public_repo").await
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LoginResult {
+    token: String,
+    login: String,
+    limit: u64,
+    remaining: u64,
+    reset: u64,
+}
+
+#[tauri::command]
+async fn oauth_login_wait(
+    app: AppHandle,
+    device_code: String,
+    interval: u64,
+) -> Result<LoginResult, String> {
+    let mut cfg = config::load_config(&app);
+    let (token, login, limit, remaining, reset) =
+        github::oauth_wait(&cfg.oauth_client_id, &device_code, interval).await?;
+    cfg.github_token = token.clone();
+    config::save_config(&app, &cfg)?;
+    Ok(LoginResult {
+        token,
+        login,
+        limit,
+        remaining,
+        reset,
+    })
+}
+
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ListAppsResult {
@@ -69,7 +105,7 @@ async fn list_apps(app: AppHandle, refresh: bool) -> Result<ListAppsResult, Stri
     let mut store_name = String::new();
 
     // 1) 从中央清单读取上架的应用列表
-    let repos = match github::get_catalog(&app, &cfg.catalog_url, refresh).await {
+    let repos = match github::get_catalog(&app, &cfg.catalog_url, Some(&token), refresh).await {
         Ok(cat) => {
             if let Some(n) = cat.name {
                 store_name = n;
@@ -233,6 +269,8 @@ pub fn run() {
             save_config,
             discover_repos,
             github_auth_status,
+            oauth_login_start,
+            oauth_login_wait,
             list_apps,
             get_app_detail,
             download_install,

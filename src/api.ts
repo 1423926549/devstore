@@ -1,5 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { AppConfig, AppDetail, ListAppsResult, AuthStatus } from "./types";
+import type {
+  AppConfig,
+  AppDetail,
+  ListAppsResult,
+  AuthStatus,
+  OauthStart,
+  LoginResult,
+} from "./types";
 import { mock } from "./mock";
 
 // 在 Tauri 运行时内使用真实命令；否则（浏览器预览）退回示例数据。
@@ -25,6 +32,11 @@ export const api = {
     IN_TAURI ? invoke("open_url", { url: _url }) : Promise.resolve(),
   githubAuthStatus: (token: string): Promise<AuthStatus> =>
     IN_TAURI ? invoke("github_auth_status", { token }) : mock.githubAuthStatus(token),
+  // GitHub OAuth 设备流登录
+  oauthLoginStart: (): Promise<OauthStart> =>
+    IN_TAURI ? invoke("oauth_login_start") : mock.oauthLoginStart(),
+  oauthLoginWait: (deviceCode: string, interval: number): Promise<LoginResult> =>
+    IN_TAURI ? invoke("oauth_login_wait", { deviceCode, interval }) : mock.oauthLoginWait(),
 };
 
 export type { AppWithState } from "./types";

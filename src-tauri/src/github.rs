@@ -328,7 +328,12 @@ pub fn is_newer(latest: &str, current: &str) -> bool {
     parse_ver(latest) > parse_ver(current)
 }
 
-pub async fn get_catalog(app: &AppHandle, url: &str, refresh: bool) -> Result<Catalog, String> {
+pub async fn get_catalog(
+    app: &AppHandle,
+    url: &str,
+    token: Option<&str>,
+    refresh: bool,
+) -> Result<Catalog, String> {
     let cf = config::cache_dir(app).join("catalog.json");
     if !refresh {
         if let Ok(s) = fs::read_to_string(&cf) {
@@ -342,12 +347,17 @@ pub async fn get_catalog(app: &AppHandle, url: &str, refresh: bool) -> Result<Ca
             }
         }
     }
-    let resp = client()
+    // 支持 api.github.com 的 contents 接口（Accept: raw 直接返回文件内容），
+    // 也兼容普通 raw URL。带上 token 可提高额度并访问私有仓库。
+    let mut rb = client()
         .get(url)
-        .header("Accept", "application/json")
-        .send()
-        .await
-        .map_err(|e| format!("网络错误: {e}"))?;
+        .header("Accept", "application/vnd.github.raw");
+    if let Some(t) = token {
+        if !t.trim().is_empty() {
+            rb = rb.bearer_auth(t.trim());
+        }
+    }
+    let resp = rb.send().await.map_err(|e| format!("网络错误: {e}"))?;
     if !resp.status().is_success() {
         return Err(format!("获取中央清单失败: HTTP {}", resp.status().as_u16()));
     }
@@ -458,6 +468,95 @@ pub async fn auth_status(token: &str) -> Result<(String, u64, u64, u64), String>
         }
     }
     Ok((login, limit, remaining, reset))
+}
+
+/// OAuth 设备流启动返回。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OauthStart {
+    pub device_code: String,
+    pub user_code: String,
+    pub verification_uri: String,
+    pub expires_in: u64,
+    pub interval: u64,
+}
+
+/// 启动 GitHub OAuth 设备流（无需 client_secret）。
+pub async fn oauth_start(client_id: &str, scope: &str) -> Result<OauthStart, String> {
+    let resp = reqwest::Client::builder()
+        .user_agent("DevStore/0.1")
+        .build()
+        .map_err(|e| e.to_string())?
+        .post("https://github.com/login/device/code")
+        .header("Accept", "application/json")
+        .form(&[("client_id", client_id), ("scope", scope)])
+        .send()
+        .await
+        .map_err(|e| format!("网络错误: {e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!("启动登录失败: HTTP {}", resp.status().as_u16()));
+    }
+    let v: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
+    Ok(OauthStart {
+        device_code: v["device_code"].as_str().unwrap_or("").to_string(),
+        user_code: v["user_code"].as_str().unwrap_or("").to_string(),
+        verification_uri: v["verification_uri"]
+            .as_str()
+            .unwrap_or("https://github.com/login/device")
+            .to_string(),
+        expires_in: v["expires_in"].as_u64().unwrap_or(900),
+        interval: v["interval"].as_u64().unwrap_or(5),
+    })
+}
+
+/// 轮询设备流，直到用户授权或超时。返回 (token, login, limit, remaining, reset)。
+pub async fn oauth_wait(
+    client_id: &str,
+    device_code: &str,
+    interval0: u64,
+) -> Result<(String, String, u64, u64, u64), String> {
+    let http = reqwest::Client::builder()
+        .user_agent("DevStore/0.1")
+        .build()
+        .map_err(|e| e.to_string())?;
+    let mut interval = interval0.max(5);
+    let start = now_secs();
+    loop {
+        if now_secs() - start > 900 {
+            return Err("登录超时，请重试".into());
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(interval)).await;
+        let resp = http
+            .post("https://github.com/login/oauth/access_token")
+            .header("Accept", "application/json")
+            .form(&[
+                ("client_id", client_id),
+                ("device_code", device_code),
+                ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
+            ])
+            .send()
+            .await
+            .map_err(|e| format!("网络错误: {e}"))?;
+        let v: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
+        if let Some(err) = v["error"].as_str() {
+            match err {
+                "authorization_pending" => continue,
+                "slow_down" => {
+                    interval += 5;
+                    continue;
+                }
+                "expired_token" => return Err("授权码已过期，请重新登录".into()),
+                "access_denied" => return Err("你取消了授权".into()),
+                other => return Err(format!("登录失败: {other}")),
+            }
+        }
+        let token = v["access_token"].as_str().unwrap_or("").to_string();
+        if token.is_empty() {
+            continue;
+        }
+        let (login, limit, remaining, reset) = auth_status(&token).await?;
+        return Ok((token, login, limit, remaining, reset));
+    }
 }
 
 #[cfg(test)]

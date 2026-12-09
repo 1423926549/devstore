@@ -5,14 +5,21 @@ use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
 
 /// 中央清单地址：客户端从中读取"上架哪些应用"。
+/// 用 api.github.com 的 contents 接口（raw.githubusercontent.com 在部分网络会被屏蔽）。
 pub const DEFAULT_CATALOG_URL: &str =
-    "https://raw.githubusercontent.com/1423926549/devstore/main/store.json";
+    "https://api.github.com/repos/1423926549/devstore/contents/store.json?ref=main";
+
+/// GitHub OAuth App 的 client_id（设备流不需要 client_secret）。
+/// 默认使用 GitHub CLI 的公开 client_id，可替换成你自己注册的 OAuth App。
+pub const DEFAULT_OAUTH_CLIENT_ID: &str = "Iv1.b507a08c87ecfe98";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppConfig {
     pub catalog_url: String,
     pub github_token: String,
+    #[serde(default = "default_oauth_client_id")]
+    pub oauth_client_id: String,
     pub download_dir: String,
     pub installer_type: String,
     pub silent_install: bool,
@@ -21,12 +28,17 @@ pub struct AppConfig {
     pub check_on_startup: bool,
 }
 
+fn default_oauth_client_id() -> String {
+    DEFAULT_OAUTH_CLIENT_ID.into()
+}
+
 impl Default for AppConfig {
     fn default() -> Self {
         let home = std::env::var("USERPROFILE").unwrap_or_else(|_| "C:\\Users\\Public".into());
         AppConfig {
             catalog_url: DEFAULT_CATALOG_URL.into(),
             github_token: String::new(),
+            oauth_client_id: DEFAULT_OAUTH_CLIENT_ID.into(),
             download_dir: format!("{}\\Downloads\\DevStore", home),
             installer_type: "exe".into(),
             silent_install: true,
@@ -73,6 +85,15 @@ pub fn load_config(app: &AppHandle) -> AppConfig {
     let p = config_path(app);
     if let Ok(s) = fs::read_to_string(&p) {
         if let Ok(c) = serde_json::from_str::<AppConfig>(&s) {
+            let mut c = c;
+            // 迁移旧版本：把被墙的 raw.githubusercontent 地址换成 API contents 地址
+            if c.catalog_url.trim().is_empty()
+                || c.catalog_url
+                    .contains("raw.githubusercontent.com/1423926549/devstore")
+            {
+                c.catalog_url = DEFAULT_CATALOG_URL.into();
+                let _ = save_config(app, &c);
+            }
             return c;
         }
     }

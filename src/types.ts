@@ -1,6 +1,7 @@
 export interface AppConfig {
   catalogUrl: string;
   githubToken: string;
+  oauthClientId: string;
   downloadDir: string;
   installerType: string;
   silentInstall: boolean;
@@ -77,6 +78,22 @@ export interface DownloadProgress {
 }
 
 export interface AuthStatus {
+  login: string;
+  limit: number;
+  remaining: number;
+  reset: number;
+}
+
+export interface OauthStart {
+  deviceCode: string;
+  userCode: string;
+  verificationUri: string;
+  expiresIn: number;
+  interval: number;
+}
+
+export interface LoginResult {
+  token: string;
   login: string;
   limit: number;
   remaining: number;

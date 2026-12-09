@@ -227,8 +227,8 @@ export function Library({
         ) : filtered.length === 0 ? (
           <div className="empty">
             <div className="big">🔍</div>
-            <b>{query ? "没有匹配的软件" : "还没有软件"}</b>
-            <span>{query ? "换个关键词试试" : "到「设置」里添加或自动发现仓库"}</span>
+            <b>{query ? "没有匹配的软件" : "暂时没有应用"}</b>
+            <span>{query ? "换个关键词试试" : "商店清单为空或网络异常，点右上角刷新重试"}</span>
           </div>
         ) : (
           <div className="grid">

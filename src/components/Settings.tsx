@@ -19,16 +19,14 @@ export function Settings({
 }) {
   const [draft, setDraft] = useState<AppConfig>(config);
   const [status, setStatus] = useState<AuthStatus | null>(null);
-  const [verifying, setVerifying] = useState(false);
+  const [loggingIn, setLoggingIn] = useState(false);
+  const [device, setDevice] = useState<{ userCode: string; verificationUri: string } | null>(null);
 
   useEffect(() => setDraft(config), [config]);
 
   useEffect(() => {
     if (config.githubToken) {
-      api
-        .githubAuthStatus(config.githubToken)
-        .then(setStatus)
-        .catch(() => setStatus(null));
+      api.githubAuthStatus(config.githubToken).then(setStatus).catch(() => setStatus(null));
     } else {
       setStatus(null);
     }
@@ -38,29 +36,33 @@ export function Settings({
   const saved = JSON.stringify(draft) === JSON.stringify(config);
   const patch = (p: Partial<AppConfig>) => setDraft((d) => ({ ...d, ...p }));
 
-  const verify = async () => {
-    const token = draft.githubToken.trim();
-    if (!token) {
-      push("err", "请先填写 GitHub Personal Access Token");
-      return;
-    }
-    setVerifying(true);
+  const login = async () => {
+    setLoggingIn(true);
+    setDevice(null);
     try {
-      const s = await api.githubAuthStatus(token);
-      setStatus(s);
-      patch({ githubToken: token });
-      push("ok", `已登录：${s.login}（额度 ${s.remaining}/${s.limit}）`);
+      const st = await api.oauthLoginStart();
+      setDevice({ userCode: st.userCode, verificationUri: st.verificationUri });
+      api.openUrl(st.verificationUri).catch(() => {});
+      const res = await api.oauthLoginWait(st.deviceCode, st.interval);
+      setStatus({ login: res.login, limit: res.limit, remaining: res.remaining, reset: res.reset });
+      const next = { ...draft, githubToken: res.token };
+      patch({ githubToken: res.token });
+      onSave(next);
+      push("ok", `已登录 GitHub：${res.login}`);
     } catch (e: any) {
       push("err", String(e));
     } finally {
-      setVerifying(false);
+      setLoggingIn(false);
+      setDevice(null);
     }
   };
 
-  const clearToken = () => {
+  const logout = () => {
+    const next = { ...draft, githubToken: "" };
     patch({ githubToken: "" });
     setStatus(null);
-    push("info", "已清除令牌，记得点「保存设置」");
+    onSave(next);
+    push("info", "已退出 GitHub 登录");
   };
 
   return (
@@ -84,27 +86,13 @@ export function Settings({
         <div className="set-wrap">
           <div className="set-card">
             <h3>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}>
-                <path d="M15 7a4 4 0 1 0-3.5 4H9v3H6v3H3v-4l6-6" />
-                <circle cx="16" cy="8" r="0.6" fill="currentColor" />
+              <svg viewBox="0 0 24 24" fill="currentColor" stroke="none">
+                <path d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.3-3.4-1.3-.4-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.3 1.1 2.9.8.1-.6.3-1.1.6-1.3-2.2-.3-4.6-1.1-4.6-4.9 0-1.1.4-2 1-2.7-.1-.3-.4-1.3.1-2.6 0 0 .8-.3 2.7 1a9.4 9.4 0 0 1 5 0c1.9-1.3 2.7-1 2.7-1 .5 1.3.2 2.3.1 2.6.6.7 1 1.6 1 2.7 0 3.8-2.4 4.6-4.6 4.9.3.3.6.9.6 1.9v2.8c0 .3.2.6.7.5A10 10 0 0 0 12 2z" />
               </svg>
-              GitHub 登录（可选）
+              GitHub 登录
             </h3>
-            <p className="sub">登录后 API 额度从 60 次/小时提升到 5000 次/小时，避免被限流</p>
-            <div className="set-row" style={{ display: "block", paddingBottom: 4 }}>
-              <div className="lbl">Personal Access Token</div>
-              <div className="hint" style={{ marginBottom: 8 }}>
-                只需读公开仓库的权限；令牌仅保存在本机，不会上传
-              </div>
-              <input
-                className="field"
-                style={{ width: "100%" }}
-                type="password"
-                placeholder="ghp_xxxxxxxx（或 github_pat_...）"
-                value={draft.githubToken}
-                onChange={(e) => patch({ githubToken: e.target.value })}
-              />
-            </div>
+            <p className="sub">用 GitHub 账号授权登录，额度从 60 次/小时提升到 5000 次/小时，避免限流</p>
+
             <div className="set-row">
               <div className="lbl">登录状态</div>
               {status ? (
@@ -115,14 +103,55 @@ export function Settings({
                 <span className="pill pill-grey">未登录（60 次/小时）</span>
               )}
             </div>
-            <div style={{ display: "flex", gap: 10, paddingTop: 6 }}>
-              <button className="btn btn-install small" disabled={verifying} onClick={verify}>
-                {verifying ? "验证中…" : "验证并登录"}
-              </button>
-              <button className="btn btn-ghost small" onClick={clearToken}>
-                清除令牌
-              </button>
-            </div>
+
+            {device ? (
+              <div
+                style={{
+                  background: "#f6f7fb",
+                  border: "1px solid var(--line)",
+                  borderRadius: 12,
+                  padding: "16px 18px",
+                  marginTop: 6,
+                }}
+              >
+                <div style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.8 }}>
+                  已在浏览器打开授权页。若没有自动打开，请访问
+                  <b> github.com/login/device </b>，输入下面的验证码：
+                </div>
+                <div
+                  style={{
+                    fontFamily: "Consolas, monospace",
+                    fontSize: 30,
+                    fontWeight: 700,
+                    letterSpacing: 4,
+                    color: "var(--accent)",
+                    textAlign: "center",
+                    padding: "12px 0",
+                  }}
+                >
+                  {device.userCode}
+                </div>
+                <div style={{ fontSize: 12.5, color: "var(--faint)", textAlign: "center" }}>
+                  ⏳ 等待你在 GitHub 上确认授权…
+                </div>
+              </div>
+            ) : status ? (
+              <div style={{ display: "flex", gap: 10, paddingTop: 6 }}>
+                <button className="btn btn-ghost small" onClick={logout}>
+                  退出登录
+                </button>
+              </div>
+            ) : (
+              <div style={{ display: "flex", gap: 10, paddingTop: 6 }}>
+                <button className="btn btn-primary" disabled={loggingIn} onClick={login}>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}>
+                    <path d="M15 7a4 4 0 1 0-3.5 4H9v3H6v3H3v-4l6-6" />
+                    <circle cx="16" cy="8" r="0.6" fill="currentColor" />
+                  </svg>
+                  {loggingIn ? "正在登录…" : "使用 GitHub 登录"}
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="set-card">

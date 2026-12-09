@@ -11,8 +11,9 @@ import type {
 } from "./types";
 
 const defaultConfig: AppConfig = {
-  catalogUrl: "https://raw.githubusercontent.com/1423926549/devstore/main/store.json",
+  catalogUrl: "https://api.github.com/repos/1423926549/devstore/contents/store.json?ref=main",
   githubToken: "",
+  oauthClientId: "Iv1.b507a08c87ecfe98",
   downloadDir: "C:\\Users\\he142\\Downloads\\DevStore",
   installerType: "exe",
   silentInstall: true,
@@ -153,6 +154,20 @@ export const mock = {
   async githubAuthStatus(_token: string): Promise<AuthStatus> {
     await delay(200);
     return { login: "1423926549", limit: 5000, remaining: 4998, reset: 0 };
+  },
+  async oauthLoginStart() {
+    await delay(200);
+    return {
+      deviceCode: "mock-device-code",
+      userCode: "ABCD-1234",
+      verificationUri: "https://github.com/login/device",
+      expiresIn: 900,
+      interval: 5,
+    };
+  },
+  async oauthLoginWait() {
+    await delay(600);
+    return { token: "gho_mock_token", login: "1423926549", limit: 5000, remaining: 4998, reset: 0 };
   },
   async saveConfig(c: AppConfig): Promise<void> {
     current = c;
