@@ -67,6 +67,16 @@ function app(
 
 const APPS: AppWithState[] = [
   app(
+    "1423926549/devstore",
+    "DevStore — 面向 Windows 的 GitHub Release 应用商店（中央清单 + OAuth 登录 + 静默安装）。",
+    "v0.1.0",
+    "2026-12-09T08:57:00Z",
+    1,
+    2.44,
+    null,
+    "首个版本"
+  ),
+  app(
     "1423926549/novafiles",
     "Fast Fluent Windows Desktop File Manager — 极速、原生的 Windows 文件管理器。",
     "v0.1.6",
