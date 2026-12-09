@@ -68,7 +68,9 @@ export function AppCard({
       ) : null}
       <div className="card-foot">
         <span className="card-ver">{verText(app)}</span>
-        {app.hasUpdate ? (
+        {app.fullName === "1423926549/devstore" && app.installedVersion ? (
+          <span className="pill pill-ok">运行中</span>
+        ) : app.hasUpdate ? (
           <button className="btn btn-update" disabled={busy} onClick={() => onInstall(app.fullName)}>
             {busy ? "更新中…" : "更新"}
           </button>

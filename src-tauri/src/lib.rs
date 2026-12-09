@@ -130,20 +130,23 @@ async fn list_apps(app: AppHandle, refresh: bool) -> Result<ListAppsResult, Stri
                 let mut installed_version = installed.get(full).map(|r| r.version.clone());
                 if installed_version.is_none() {
                     let is_self = full == "1423926549/devstore";
-                    let found = if is_self {
-                        None
+                    let detected: Option<(std::path::PathBuf, Option<String>)> = if is_self {
+                        std::env::current_exe()
+                            .ok()
+                            .map(|p| (p, Some(info.latest_version.clone())))
                     } else {
-                        crate::installer::find_installed_exe(full)
+                        crate::installer::detect_install(full)
                     };
-                    if is_self || found.is_some() {
-                        installed_version = Some(info.latest_version.clone());
+                    if let Some((exe_path, ver)) = detected {
+                        let iv = ver
+                            .filter(|s| !s.trim().is_empty())
+                            .unwrap_or_else(|| info.latest_version.clone());
+                        installed_version = Some(iv.clone());
                         installed.insert(
                             full.clone(),
                             InstalledRecord {
-                                version: info.latest_version.clone(),
-                                exe_path: found
-                                    .as_ref()
-                                    .map(|p| p.to_string_lossy().to_string()),
+                                version: iv,
+                                exe_path: Some(exe_path.to_string_lossy().to_string()),
                                 installed_at: now_millis(),
                             },
                         );
@@ -256,6 +259,9 @@ async fn download_install(app: AppHandle, full_name: String) -> Result<String, S
 
 #[tauri::command]
 fn launch_app(app: AppHandle, full_name: String) -> Result<String, String> {
+    if full_name == "1423926549/devstore" {
+        return Ok("DevStore 已在运行".into());
+    }
     let installed = config::load_installed(&app);
     if let Some(rec) = installed.get(&full_name) {
         if let Some(p) = &rec.exe_path {

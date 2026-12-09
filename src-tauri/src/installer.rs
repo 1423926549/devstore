@@ -127,9 +127,14 @@ fn normalize(s: &str) -> String {
         .to_lowercase()
 }
 
-pub fn find_installed_exe(full: &str) -> Option<PathBuf> {
+pub fn detect_install(full: &str) -> Option<(PathBuf, Option<String>)> {
     let repo = full.split('/').last().unwrap_or(full);
     let key = normalize(repo);
+    // 1) 先查 Windows 卸载注册表，拿到真实安装目录与版本（最可靠）
+    if let Some(r) = find_in_uninstall(&key) {
+        return Some(r);
+    }
+    // 2) 回退：扫描常见安装目录
     let home = std::env::var("USERPROFILE").unwrap_or_default();
     let mut roots: Vec<PathBuf> = vec![
         PathBuf::from(format!("{}\\AppData\\Local", home)),
@@ -154,7 +159,77 @@ pub fn find_installed_exe(full: &str) -> Option<PathBuf> {
                 let nd = normalize(&dirname);
                 if nd == key || (nd.len() > 3 && (nd.contains(&key) || key.contains(&nd))) {
                     if let Some(exe) = find_exe_in(&p, 2) {
-                        return Some(exe);
+                        return Some((exe, None));
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+pub fn find_installed_exe(full: &str) -> Option<PathBuf> {
+    detect_install(full).map(|(p, _)| p)
+}
+
+fn find_in_uninstall(name_norm: &str) -> Option<(PathBuf, Option<String>)> {
+    use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ};
+    use winreg::RegKey;
+    if name_norm.is_empty() {
+        return None;
+    }
+    let sub_paths = [
+        r"Software\Microsoft\Windows\CurrentVersion\Uninstall",
+        r"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall",
+    ];
+    for hive in [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE] {
+        for sub in sub_paths {
+            let base = match RegKey::predef(hive).open_subkey_with_flags(sub, KEY_READ) {
+                Ok(k) => k,
+                Err(_) => continue,
+            };
+            for k in base.enum_keys().flatten() {
+                let entry = match base.open_subkey_with_flags(&k, KEY_READ) {
+                    Ok(e) => e,
+                    Err(_) => continue,
+                };
+                let disp: String = entry.get_value("DisplayName").unwrap_or_default();
+                let dn = normalize(&disp);
+                if dn.is_empty() {
+                    continue;
+                }
+                if !(dn == name_norm || dn.contains(name_norm) || name_norm.contains(&dn)) {
+                    continue;
+                }
+                let ver = entry
+                    .get_value::<String, _>("DisplayVersion")
+                    .ok()
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty());
+                if let Ok(loc) = entry.get_value::<String, _>("InstallLocation") {
+                    let l = loc.trim().trim_matches('"');
+                    if !l.is_empty() {
+                        let dir = Path::new(l);
+                        if let Some(p) = find_exe_in(dir, 2) {
+                            return Some((p, ver));
+                        }
+                    }
+                }
+                if let Ok(icon) = entry.get_value::<String, _>("DisplayIcon") {
+                    let ic = icon.trim().trim_matches('"').split(',').next().unwrap_or("").trim();
+                    let ip = Path::new(ic);
+                    if ip.exists()
+                        && ip
+                            .extension()
+                            .map(|e| e.eq_ignore_ascii_case("exe"))
+                            .unwrap_or(false)
+                    {
+                        return Some((ip.to_path_buf(), ver));
+                    }
+                    if let Some(dir) = ip.parent() {
+                        if let Some(p) = find_exe_in(dir, 1) {
+                            return Some((p, ver));
+                        }
                     }
                 }
             }
@@ -167,29 +242,38 @@ fn find_exe_in(dir: &Path, depth: u32) -> Option<PathBuf> {
     if depth == 0 {
         return None;
     }
-    let rd = std::fs::read_dir(dir).ok()?;
-    let mut subdirs = vec![];
-    for e in rd.flatten() {
-        let p = e.path();
-        if p.is_dir() {
-            subdirs.push(p);
-        } else if let Some(ext) = p.extension().and_then(|x| x.to_str()) {
-            if ext.eq_ignore_ascii_case("exe") {
-                let name = p
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .unwrap_or("")
-                    .to_lowercase();
-                if !name.contains("uninstall") && !name.contains("setup") && !name.contains("update") {
-                    return Some(p);
+    let mut cands: Vec<PathBuf> = Vec::new();
+    let mut subdirs: Vec<PathBuf> = Vec::new();
+    if let Ok(rd) = std::fs::read_dir(dir) {
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                subdirs.push(p);
+            } else if let Some(ext) = p.extension().and_then(|x| x.to_str()) {
+                if ext.eq_ignore_ascii_case("exe") {
+                    let name = p
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("")
+                        .to_lowercase();
+                    if !name.contains("uninstall")
+                        && !name.contains("setup")
+                        && !name.contains("update")
+                        && !name.contains("crash")
+                    {
+                        cands.push(p);
+                    }
                 }
             }
         }
     }
     for d in subdirs {
         if let Some(p) = find_exe_in(&d, depth - 1) {
-            return Some(p);
+            cands.push(p);
         }
     }
-    None
+    // 选体积最大的 exe 作为主程序，避免误选辅助程序
+    cands
+        .into_iter()
+        .max_by_key(|p| p.metadata().map(|m| m.len()).unwrap_or(0))
 }
