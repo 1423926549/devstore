@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><link rel="stylesheet" href="proto.css"></head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark"><svg viewBox="0 0 24 24"><path d="M4 7l8-4 8 4-8 4-8-4z"/><path d="M4 12l8 4 8-4"/><path d="M4 17l8 4 8-4"/></svg></div>
+      <div class="brand-txt"><b>DevStore</b><span>开发者应用商店</span></div>
+    </div>
+    <nav class="nav">
+      <div class="nav-label">库</div>
+      <div class="nav-item"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>发现</div>
+      <div class="nav-item"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.6"/><rect x="14" y="3" width="7" height="7" rx="1.6"/><rect x="3" y="14" width="7" height="7" rx="1.6"/><rect x="14" y="14" width="7" height="7" rx="1.6"/></svg>所有软件</div>
+      <div class="nav-item active"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v6"/><path d="M8.5 10.5L12 14l3.5-3.5"/></svg>更新<span class="badge">2</span></div>
+      <div class="nav-item"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>已安装</div>
+      <div class="nav-label">管理</div>
+      <div class="nav-item"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></svg>设置</div>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="acc"><img src="../assets/icons/avatar.png"><div class="acc-txt"><b>1423926549</b><span><i class="dot"></i>已连接 GitHub</span></div></div>
+    </div>
+  </aside>
+
+  <main class="content">
+    <header class="topbar">
+      <div class="page-title"><h1>更新</h1><p>为已安装的应用获取最新版本</p></div>
+      <div class="topbar-right">
+        <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.2-3.2"/></svg>搜索软件、版本、说明…</div>
+        <div class="icon-btn"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/></svg></div>
+      </div>
+    </header>
+    <div class="scroll">
+      <div class="update-banner">
+        <div class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v6"/><path d="M8.5 10.5L12 14l3.5-3.5"/></svg></div>
+        <div><b>2 个可用更新</b><span>共约 9.04 MB · 静默安装并自动启动已开启</span></div>
+        <button class="btn btn-primary">全部更新</button>
+      </div>
+      <div class="upd-list">
+        <div class="upd-item">
+          <div class="upd-icon"><img src="../assets/icons/novafiles.png"></div>
+          <div class="upd-main">
+            <div class="upd-name">NovaFiles <span class="pill pill-new">更新可用</span></div>
+            <div class="upd-ver"><span class="old">v0.1.5</span> → <span class="new">v0.1.6</span></div>
+            <div class="upd-note">新增多标签拖拽排序 · 优化大文件夹加载 · 修复深色模式图标异常</div>
+          </div>
+          <div class="upd-side"><div class="upd-size"><b>3.78 MB</b>exe</div><button class="btn btn-update">更新</button></div>
+        </div>
+        <div class="upd-item">
+          <div class="upd-icon"><img src="../assets/icons/ashare-radar.png"></div>
+          <div class="upd-main">
+            <div class="upd-name">A-Share Radar <span class="pill pill-new">更新可用</span></div>
+            <div class="upd-ver"><span class="old">v0.1.1</span> → <span class="new">v0.1.2</span></div>
+            <div class="upd-note">新增多维预警规则 · 优化实时行情推送延迟 · 修复指标计算偏差</div>
+          </div>
+          <div class="upd-side"><div class="upd-size"><b>5.26 MB</b>exe</div><button class="btn btn-update">更新</button></div>
+        </div>
+      </div>
+
+      <div class="section-head" style="margin-top:30px"><h2>未安装</h2><span class="count">1 个</span></div>
+      <div class="upd-item">
+        <div class="upd-icon"><img src="../assets/icons/ferrodb-studio.png"></div>
+        <div class="upd-main">
+          <div class="upd-name">FerroDB Studio <span class="pill pill-grey">未安装</span></div>
+          <div class="upd-ver"><span style="color:var(--ink);font-weight:700">v0.1.14</span> · 可直接安装最新版</div>
+        </div>
+        <div class="upd-side"><div class="upd-size"><b>10.03 MB</b>exe</div><button class="btn btn-install">安装</button></div>
+      </div>
+    </div>
+  </main>
+</div>
+</body></html>

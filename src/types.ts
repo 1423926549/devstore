@@ -1,0 +1,76 @@
+export interface AppConfig {
+  username: string;
+  repos: string[];
+  downloadDir: string;
+  installerType: string;
+  silentInstall: boolean;
+  autoLaunch: boolean;
+  theme: string;
+  checkOnStartup: boolean;
+}
+
+export interface Asset {
+  name: string;
+  size: number;
+  downloadUrl: string;
+  kind: string;
+}
+
+export interface Release {
+  tag: string;
+  name: string;
+  body: string;
+  publishedAt: string;
+  prerelease: boolean;
+  htmlUrl: string;
+  assets: Asset[];
+}
+
+export interface AppInfo {
+  fullName: string;
+  owner: string;
+  name: string;
+  description: string;
+  htmlUrl: string;
+  latestVersion: string;
+  latestPublishedAt: string;
+  releaseCount: number;
+  assetCount: number;
+  installerDownloads: number;
+}
+
+export interface AppWithState extends AppInfo {
+  installedVersion?: string | null;
+  hasUpdate: boolean;
+  releaseNotes: string;
+  updatesCount: number;
+}
+
+export interface AppDetail {
+  info: AppInfo;
+  releases: Release[];
+  installedVersion?: string | null;
+  installedExe?: string | null;
+}
+
+export interface DiscoveredRepo {
+  name: string;
+  fullName: string;
+  description: string;
+  htmlUrl: string;
+  hasReleases: boolean;
+  latestTag: string;
+}
+
+export interface ListAppsResult {
+  apps: AppWithState[];
+  errors: string[];
+}
+
+export interface DownloadProgress {
+  fullName: string;
+  downloaded: number;
+  total: number;
+  percent: number;
+  done: boolean;
+}

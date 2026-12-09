@@ -1,0 +1,107 @@
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::fs;
+use std::path::PathBuf;
+use tauri::{AppHandle, Manager};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppConfig {
+    pub username: String,
+    pub repos: Vec<String>,
+    pub download_dir: String,
+    pub installer_type: String,
+    pub silent_install: bool,
+    pub auto_launch: bool,
+    pub theme: String,
+    pub check_on_startup: bool,
+}
+
+impl Default for AppConfig {
+    fn default() -> Self {
+        let home = std::env::var("USERPROFILE").unwrap_or_else(|_| "C:\\Users\\Public".into());
+        AppConfig {
+            username: "1423926549".into(),
+            repos: vec![
+                "1423926549/novafiles".into(),
+                "1423926549/ferrodb-studio".into(),
+                "1423926549/ashare-radar".into(),
+            ],
+            download_dir: format!("{}\\Downloads\\DevStore", home),
+            installer_type: "exe".into(),
+            silent_install: true,
+            auto_launch: true,
+            theme: "light".into(),
+            check_on_startup: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstalledRecord {
+    pub version: String,
+    #[serde(default)]
+    pub exe_path: Option<String>,
+    pub installed_at: String,
+}
+
+pub fn data_dir(app: &AppHandle) -> PathBuf {
+    let dir = app
+        .path()
+        .app_data_dir()
+        .unwrap_or_else(|_| PathBuf::from("."));
+    let _ = fs::create_dir_all(&dir);
+    dir
+}
+
+pub fn cache_dir(app: &AppHandle) -> PathBuf {
+    let dir = data_dir(app).join("cache");
+    let _ = fs::create_dir_all(&dir);
+    dir
+}
+
+pub fn config_path(app: &AppHandle) -> PathBuf {
+    data_dir(app).join("config.json")
+}
+
+pub fn installed_path(app: &AppHandle) -> PathBuf {
+    data_dir(app).join("installed.json")
+}
+
+pub fn load_config(app: &AppHandle) -> AppConfig {
+    let p = config_path(app);
+    if let Ok(s) = fs::read_to_string(&p) {
+        if let Ok(c) = serde_json::from_str::<AppConfig>(&s) {
+            return c;
+        }
+    }
+    let cfg = AppConfig::default();
+    let _ = save_config(app, &cfg);
+    cfg
+}
+
+pub fn save_config(app: &AppHandle, cfg: &AppConfig) -> Result<(), String> {
+    let p = config_path(app);
+    let s = serde_json::to_string_pretty(cfg).map_err(|e| e.to_string())?;
+    fs::write(&p, s).map_err(|e| e.to_string())
+}
+
+pub fn load_installed(app: &AppHandle) -> HashMap<String, InstalledRecord> {
+    let p = installed_path(app);
+    if let Ok(s) = fs::read_to_string(&p) {
+        if let Ok(m) = serde_json::from_str::<HashMap<String, InstalledRecord>>(&s) {
+            return m;
+        }
+    }
+    HashMap::new()
+}
+
+pub fn save_installed(
+    app: &AppHandle,
+    m: &HashMap<String, InstalledRecord>,
+) -> Result<(), String> {
+    let p = installed_path(app);
+    let s = serde_json::to_string_pretty(m).map_err(|e| e.to_string())?;
+    fs::write(&p, s).map_err(|e| e.to_string())
+}
