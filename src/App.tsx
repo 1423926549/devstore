@@ -200,6 +200,7 @@ export default function App() {
           <Updates
             apps={apps}
             errors={errors}
+            loading={loading}
             onInstall={installOrUpdate}
             onOpen={openApp}
             onDetail={openDetail}
@@ -243,7 +244,10 @@ export default function App() {
         storeName={storeName}
         loggedIn={loggedIn}
       />
-      <main className="content">{renderContent()}</main>
+      <main className="content">
+        <div className={"top-loading" + (loading ? " on" : "")} />
+        {renderContent()}
+      </main>
       <Toasts toasts={toasts} />
     </div>
   );

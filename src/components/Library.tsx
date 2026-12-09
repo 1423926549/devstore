@@ -136,6 +136,12 @@ export function Library({
           <h1>{title}</h1>
           <p>{subtitle}</p>
         </div>
+        {loading && (
+          <span className="refreshing-pill">
+            <i className="spinner" />
+            刷新中…
+          </span>
+        )}
         <div className="topbar-right">
           <div className="search">
             <SearchIcon />
@@ -146,7 +152,11 @@ export function Library({
               onChange={(e) => setQuery(e.target.value)}
             />
           </div>
-          <div className="icon-btn link" onClick={onRefresh} title="刷新">
+          <div
+            className={"icon-btn link" + (loading ? " spin loading" : "")}
+            onClick={loading ? undefined : onRefresh}
+            title={loading ? "刷新中…" : "刷新"}
+          >
             <RefreshIcon />
           </div>
         </div>

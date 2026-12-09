@@ -5,6 +5,7 @@ import { AppIcon, displayName, fmtBytes, stripV } from "../ui";
 export function Updates({
   apps,
   errors,
+  loading,
   onInstall,
   onOpen,
   onDetail,
@@ -14,6 +15,7 @@ export function Updates({
 }: {
   apps: AppWithState[];
   errors: string[];
+  loading: boolean;
   onInstall: (f: string) => Promise<void>;
   onOpen: (f: string) => void;
   onDetail: (f: string) => void;
@@ -39,8 +41,18 @@ export function Updates({
           <h1>更新</h1>
           <p>为已安装的应用获取最新版本</p>
         </div>
+        {loading && (
+          <span className="refreshing-pill">
+            <i className="spinner" />
+            刷新中…
+          </span>
+        )}
         <div className="topbar-right">
-          <div className="icon-btn link" onClick={onRefresh} title="刷新">
+          <div
+            className={"icon-btn link" + (loading ? " spin loading" : "")}
+            onClick={loading ? undefined : onRefresh}
+            title={loading ? "刷新中…" : "刷新"}
+          >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}>
               <path d="M20 11a8 8 0 1 0-2.3 5.7" />
               <path d="M20 5v6h-6" />
