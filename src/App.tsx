@@ -17,6 +17,7 @@ export default function App() {
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [apps, setApps] = useState<AppWithState[]>([]);
   const [errors, setErrors] = useState<string[]>([]);
+  const [storeName, setStoreName] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [route, setRoute] = useState<RouteName>(() => {
     const h = typeof location !== "undefined" ? location.hash.replace("#", "") : "";
@@ -36,6 +37,7 @@ export default function App() {
       const res = await api.listApps(refreshFlag);
       setApps(res.apps);
       setErrors(res.errors);
+      if (res.storeName) setStoreName(res.storeName);
     } catch (e: any) {
       setErrors([String(e?.message || e)]);
     } finally {
@@ -51,7 +53,7 @@ export default function App() {
       } catch (e: any) {
         push("err", "读取配置失败: " + e);
       }
-      await refresh(true);
+      await refresh(false);
     })();
     const un = listen<DownloadProgress>("download-progress", (ev) => {
       setProgress((p) => ({ ...p, [ev.payload.fullName]: ev.payload }));
@@ -142,6 +144,7 @@ export default function App() {
   const updates = apps.filter((a) => a.hasUpdate).length;
   const installedCount = apps.filter((a) => a.installedVersion).length;
   const activeNav = route === "detail" ? "all" : route;
+  const loggedIn = !!config?.githubToken;
 
   const renderContent = () => {
     if (!config) {
@@ -210,7 +213,6 @@ export default function App() {
           <Settings
             config={config}
             onSave={saveConfig}
-            onDiscover={(u) => api.discover(u)}
             onOpenDownloadDir={() => api.openDownloadDir().catch(() => {})}
             push={push}
           />
@@ -238,7 +240,8 @@ export default function App() {
         onNav={onNav}
         updates={updates}
         installed={installedCount}
-        username={config?.username || ""}
+        storeName={storeName}
+        loggedIn={loggedIn}
       />
       <main className="content">{renderContent()}</main>
       <Toasts toasts={toasts} />

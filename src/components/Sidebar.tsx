@@ -1,19 +1,20 @@
 import React from "react";
 import { NavIcon } from "../ui";
-import avatar from "../assets/icons/avatar.png";
 
 export function Sidebar({
   active,
   onNav,
   updates,
   installed,
-  username,
+  storeName,
+  loggedIn,
 }: {
   active: string;
   onNav: (r: string) => void;
   updates: number;
   installed: number;
-  username: string;
+  storeName: string;
+  loggedIn: boolean;
 }) {
   const items: { k: string; label: string; badge?: number }[] = [
     { k: "discover", label: "发现" },
@@ -60,12 +61,21 @@ export function Sidebar({
       </nav>
       <div className="sidebar-foot">
         <div className="acc">
-          <img src={avatar} />
+          <div
+            className="brand-mark"
+            style={{ width: 34, height: 34, borderRadius: 10, boxShadow: "none" }}
+          >
+            <svg viewBox="0 0 24 24">
+              <path d="M4 7l8-4 8 4-8 4-8-4z" />
+              <path d="M4 12l8 4 8-4" />
+              <path d="M4 17l8 4 8-4" />
+            </svg>
+          </div>
           <div className="acc-txt">
-            <b>{username || "—"}</b>
+            <b>{storeName || "软件商店"}</b>
             <span>
               <i className="dot" />
-              已连接 GitHub
+              {loggedIn ? "已登录 · 自动同步" : "中央清单 · 自动同步"}
             </span>
           </div>
         </div>

@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { AppConfig, AppDetail, DiscoveredRepo, ListAppsResult } from "./types";
+import type { AppConfig, AppDetail, ListAppsResult, AuthStatus } from "./types";
 import { mock } from "./mock";
 
 // 在 Tauri 运行时内使用真实命令；否则（浏览器预览）退回示例数据。
@@ -11,8 +11,6 @@ export const api = {
   getConfig: (): Promise<AppConfig> => (IN_TAURI ? invoke("get_config") : mock.getConfig()),
   saveConfig: (config: AppConfig): Promise<void> =>
     IN_TAURI ? invoke("save_config", { config }) : mock.saveConfig(config),
-  discover: (username: string): Promise<DiscoveredRepo[]> =>
-    IN_TAURI ? invoke("discover_repos", { username }) : mock.discover(username),
   listApps: (refresh: boolean): Promise<ListAppsResult> =>
     IN_TAURI ? invoke("list_apps", { refresh }) : mock.listApps(),
   detail: (fullName: string): Promise<AppDetail> =>
@@ -25,6 +23,8 @@ export const api = {
     IN_TAURI ? invoke("open_download_dir") : Promise.resolve(),
   openUrl: (_url: string): Promise<void> =>
     IN_TAURI ? invoke("open_url", { url: _url }) : Promise.resolve(),
+  githubAuthStatus: (token: string): Promise<AuthStatus> =>
+    IN_TAURI ? invoke("github_auth_status", { token }) : mock.githubAuthStatus(token),
 };
 
 export type { AppWithState } from "./types";

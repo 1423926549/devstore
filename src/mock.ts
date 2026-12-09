@@ -7,11 +7,12 @@ import type {
   DiscoveredRepo,
   ListAppsResult,
   Release,
+  AuthStatus,
 } from "./types";
 
 const defaultConfig: AppConfig = {
-  username: "1423926549",
-  repos: ["1423926549/novafiles", "1423926549/ferrodb-studio", "1423926549/ashare-radar"],
+  catalogUrl: "https://raw.githubusercontent.com/1423926549/devstore/main/store.json",
+  githubToken: "",
   downloadDir: "C:\\Users\\he142\\Downloads\\DevStore",
   installerType: "exe",
   silentInstall: true,
@@ -149,12 +150,16 @@ export const mock = {
   async getConfig(): Promise<AppConfig> {
     return current;
   },
+  async githubAuthStatus(_token: string): Promise<AuthStatus> {
+    await delay(200);
+    return { login: "1423926549", limit: 5000, remaining: 4998, reset: 0 };
+  },
   async saveConfig(c: AppConfig): Promise<void> {
     current = c;
   },
   async listApps(): Promise<ListAppsResult> {
     await delay(400);
-    return { apps: APPS, errors: [] };
+    return { apps: APPS, errors: [], storeName: "1423926549 的软件商店" };
   },
   async getDetail(fullName: string): Promise<AppDetail> {
     await delay(200);

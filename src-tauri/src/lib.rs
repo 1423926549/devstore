@@ -26,7 +26,29 @@ fn save_config(app: AppHandle, config: AppConfig) -> Result<(), String> {
 
 #[tauri::command]
 async fn discover_repos(app: AppHandle, username: String) -> Result<Vec<DiscoveredRepo>, String> {
-    github::discover(&app, &username).await
+    let cfg = config::load_config(&app);
+    let token = cfg.github_token.clone();
+    github::discover(&app, &username, Some(&token)).await
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AuthStatus {
+    login: String,
+    limit: u64,
+    remaining: u64,
+    reset: u64,
+}
+
+#[tauri::command]
+async fn github_auth_status(token: String) -> Result<AuthStatus, String> {
+    let (login, limit, remaining, reset) = github::auth_status(&token).await?;
+    Ok(AuthStatus {
+        login,
+        limit,
+        remaining,
+        reset,
+    })
 }
 
 #[derive(serde::Serialize)]
@@ -34,19 +56,37 @@ async fn discover_repos(app: AppHandle, username: String) -> Result<Vec<Discover
 struct ListAppsResult {
     apps: Vec<AppWithState>,
     errors: Vec<String>,
+    store_name: String,
 }
 
 #[tauri::command]
 async fn list_apps(app: AppHandle, refresh: bool) -> Result<ListAppsResult, String> {
     let cfg = config::load_config(&app);
     let installed = config::load_installed(&app);
+    let token = cfg.github_token.clone();
     let mut apps = Vec::new();
     let mut errors = Vec::new();
-    for full in &cfg.repos {
-        match github::get_releases(&app, full, refresh).await {
+    let mut store_name = String::new();
+
+    // 1) 从中央清单读取上架的应用列表
+    let repos = match github::get_catalog(&app, &cfg.catalog_url, refresh).await {
+        Ok(cat) => {
+            if let Some(n) = cat.name {
+                store_name = n;
+            }
+            cat.apps
+        }
+        Err(e) => {
+            errors.push(e);
+            Vec::new()
+        }
+    };
+
+    // 2) 逐个拉取 Release 并合并本地安装状态
+    for full in &repos {
+        match github::get_releases(&app, full, Some(&token), refresh).await {
             Ok(rel) => {
-                let mut info = github::app_info(full, &rel);
-                github::fill_meta(&mut info).await;
+                let info = github::app_info(full, &rel);
                 let inst = installed.get(full);
                 let has_update = match inst {
                     Some(r) => github::is_newer(&info.latest_version, &r.version),
@@ -66,14 +106,21 @@ async fn list_apps(app: AppHandle, refresh: bool) -> Result<ListAppsResult, Stri
             Err(e) => errors.push(format!("{}: {}", full, e)),
         }
     }
-    Ok(ListAppsResult { apps, errors })
+
+    Ok(ListAppsResult {
+        apps,
+        errors,
+        store_name,
+    })
 }
 
 #[tauri::command]
 async fn get_app_detail(app: AppHandle, full_name: String) -> Result<AppDetail, String> {
-    let rel = github::get_releases(&app, &full_name, true).await?;
+    let cfg = config::load_config(&app);
+    let token = cfg.github_token.clone();
+    let rel = github::get_releases(&app, &full_name, Some(&token), false).await?;
     let mut info = github::app_info(&full_name, &rel);
-    github::fill_meta(&mut info).await;
+    github::fill_meta(&mut info, Some(&token)).await;
     let installed = config::load_installed(&app);
     let rec = installed.get(&full_name);
     Ok(AppDetail {
@@ -87,7 +134,7 @@ async fn get_app_detail(app: AppHandle, full_name: String) -> Result<AppDetail, 
 #[tauri::command]
 async fn download_install(app: AppHandle, full_name: String) -> Result<String, String> {
     let cfg = config::load_config(&app);
-    let rel = github::get_releases(&app, &full_name, true).await?;
+    let rel = github::get_releases(&app, &full_name, Some(&cfg.github_token), true).await?;
     let latest = github::latest_of(&rel)
         .cloned()
         .ok_or_else(|| "该仓库没有可用 Release".to_string())?;
@@ -185,6 +232,7 @@ pub fn run() {
             get_config,
             save_config,
             discover_repos,
+            github_auth_status,
             list_apps,
             get_app_detail,
             download_install,

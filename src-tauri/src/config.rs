@@ -4,11 +4,15 @@ use std::fs;
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
 
+/// 中央清单地址：客户端从中读取"上架哪些应用"。
+pub const DEFAULT_CATALOG_URL: &str =
+    "https://raw.githubusercontent.com/1423926549/devstore/main/store.json";
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppConfig {
-    pub username: String,
-    pub repos: Vec<String>,
+    pub catalog_url: String,
+    pub github_token: String,
     pub download_dir: String,
     pub installer_type: String,
     pub silent_install: bool,
@@ -21,12 +25,8 @@ impl Default for AppConfig {
     fn default() -> Self {
         let home = std::env::var("USERPROFILE").unwrap_or_else(|_| "C:\\Users\\Public".into());
         AppConfig {
-            username: "1423926549".into(),
-            repos: vec![
-                "1423926549/novafiles".into(),
-                "1423926549/ferrodb-studio".into(),
-                "1423926549/ashare-radar".into(),
-            ],
+            catalog_url: DEFAULT_CATALOG_URL.into(),
+            github_token: String::new(),
             download_dir: format!("{}\\Downloads\\DevStore", home),
             installer_type: "exe".into(),
             silent_install: true,

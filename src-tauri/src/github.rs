@@ -74,6 +74,7 @@ pub struct DiscoveredRepo {
 }
 
 // ---- Raw GitHub JSON ----
+#[allow(dead_code)]
 #[derive(Deserialize)]
 struct GhRepo {
     name: String,
@@ -99,7 +100,6 @@ struct GhAsset {
     name: String,
     size: u64,
     browser_download_url: String,
-    content_type: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -108,11 +108,37 @@ struct CacheFile {
     releases: Vec<Release>,
 }
 
+/// 中央清单 store.json 的结构。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Catalog {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub apps: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct CatalogCache {
+    fetched_at: i64,
+    name: Option<String>,
+    apps: Vec<String>,
+}
+
 fn client() -> reqwest::Client {
     reqwest::Client::builder()
         .user_agent("DevStore/0.1 (+https://github.com/1423926549)")
         .build()
         .unwrap_or_default()
+}
+
+/// GET 请求构造：带上可选的 Bearer Token（登录后可提升额度到 5000/小时）。
+fn gget(c: &reqwest::Client, url: &str, token: Option<&str>) -> reqwest::RequestBuilder {
+    let rb = c.get(url).header("Accept", "application/vnd.github+json");
+    match token {
+        Some(t) if !t.trim().is_empty() => rb.bearer_auth(t.trim()),
+        _ => rb,
+    }
 }
 
 fn now_secs() -> i64 {
@@ -165,11 +191,9 @@ fn map_release(g: GhRelease) -> Release {
     }
 }
 
-async fn fetch_releases_raw(full: &str) -> Result<Vec<GhRelease>, String> {
+async fn fetch_releases_raw(full: &str, token: Option<&str>) -> Result<Vec<GhRelease>, String> {
     let url = format!("https://api.github.com/repos/{}/releases?per_page=100", full);
-    let resp = client()
-        .get(&url)
-        .header("Accept", "application/vnd.github+json")
+    let resp = gget(&client(), &url, token)
         .send()
         .await
         .map_err(|e| format!("网络错误: {e}"))?;
@@ -181,7 +205,7 @@ async fn fetch_releases_raw(full: &str) -> Result<Vec<GhRelease>, String> {
             .and_then(|v| v.to_str().ok())
             .unwrap_or("?");
         return Err(format!(
-            "GitHub API 限流（HTTP {}，剩余额度 {}）。未登录每小时仅 60 次，请稍后再试或减少刷新。",
+            "GitHub API 限流（HTTP {}，剩余额度 {}）。未登录每小时仅 60 次，请在设置里登录以提升到 5000 次/小时。",
             status.as_u16(),
             remaining
         ));
@@ -194,11 +218,9 @@ async fn fetch_releases_raw(full: &str) -> Result<Vec<GhRelease>, String> {
         .map_err(|e| format!("解析 Release 失败: {e}"))
 }
 
-async fn fetch_repo_meta(full: &str) -> Result<GhRepo, String> {
+async fn fetch_repo_meta(full: &str, token: Option<&str>) -> Result<GhRepo, String> {
     let url = format!("https://api.github.com/repos/{}", full);
-    let resp = client()
-        .get(&url)
-        .header("Accept", "application/vnd.github+json")
+    let resp = gget(&client(), &url, token)
         .send()
         .await
         .map_err(|e| e.to_string())?;
@@ -216,6 +238,7 @@ fn cache_file(app: &AppHandle, full: &str) -> std::path::PathBuf {
 pub async fn get_releases(
     app: &AppHandle,
     full: &str,
+    token: Option<&str>,
     refresh: bool,
 ) -> Result<Vec<Release>, String> {
     let cf = cache_file(app, full);
@@ -228,7 +251,7 @@ pub async fn get_releases(
             }
         }
     }
-    let raw = fetch_releases_raw(full).await?;
+    let raw = fetch_releases_raw(full, token).await?;
     let releases: Vec<Release> = raw
         .into_iter()
         .filter(|r| !r.draft)
@@ -255,7 +278,13 @@ pub fn app_info(full: &str, releases: &[Release]) -> AppInfo {
     let (owner, name) = full.split_once('/').unwrap_or((full, full));
     let latest = latest_of(releases);
     let installer_downloads = latest
-        .map(|r| r.assets.iter().filter(|a| is_installer(&a.name)).map(|a| a.size).sum())
+        .map(|r| {
+            r.assets
+                .iter()
+                .filter(|a| is_installer(&a.name))
+                .map(|a| a.size)
+                .sum()
+        })
         .unwrap_or(0);
     AppInfo {
         full_name: full.to_string(),
@@ -273,8 +302,8 @@ pub fn app_info(full: &str, releases: &[Release]) -> AppInfo {
     }
 }
 
-pub async fn fill_meta(info: &mut AppInfo) {
-    if let Ok(meta) = fetch_repo_meta(&info.full_name).await {
+pub async fn fill_meta(info: &mut AppInfo, token: Option<&str>) {
+    if let Ok(meta) = fetch_repo_meta(&info.full_name, token).await {
         if let Some(d) = meta.description {
             info.description = d;
         }
@@ -297,6 +326,138 @@ pub fn is_newer(latest: &str, current: &str) -> bool {
         return false;
     }
     parse_ver(latest) > parse_ver(current)
+}
+
+pub async fn get_catalog(app: &AppHandle, url: &str, refresh: bool) -> Result<Catalog, String> {
+    let cf = config::cache_dir(app).join("catalog.json");
+    if !refresh {
+        if let Ok(s) = fs::read_to_string(&cf) {
+            if let Ok(c) = serde_json::from_str::<CatalogCache>(&s) {
+                if now_secs() - c.fetched_at < CACHE_TTL_SECS {
+                    return Ok(Catalog {
+                        name: c.name,
+                        apps: c.apps,
+                    });
+                }
+            }
+        }
+    }
+    let resp = client()
+        .get(url)
+        .header("Accept", "application/json")
+        .send()
+        .await
+        .map_err(|e| format!("网络错误: {e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!("获取中央清单失败: HTTP {}", resp.status().as_u16()));
+    }
+    let text = resp.text().await.map_err(|e| e.to_string())?;
+    let cat: Catalog =
+        serde_json::from_str(&text).map_err(|e| format!("解析 store.json 失败: {e}"))?;
+    if let Ok(s) = serde_json::to_string(&CatalogCache {
+        fetched_at: now_secs(),
+        name: cat.name.clone(),
+        apps: cat.apps.clone(),
+    }) {
+        let _ = fs::write(&cf, s);
+    }
+    Ok(cat)
+}
+
+pub async fn discover(
+    app: &AppHandle,
+    username: &str,
+    token: Option<&str>,
+) -> Result<Vec<DiscoveredRepo>, String> {
+    let _ = app;
+    let url = format!(
+        "https://api.github.com/users/{}/repos?per_page=100&sort=updated",
+        username
+    );
+    let resp = gget(&client(), &url, token)
+        .send()
+        .await
+        .map_err(|e| format!("网络错误: {e}"))?;
+    let status = resp.status();
+    if status.as_u16() == 403 || status.as_u16() == 429 {
+        return Err("GitHub API 限流，请登录后重试".into());
+    }
+    if !status.is_success() {
+        return Err(format!("获取仓库失败: HTTP {}", status.as_u16()));
+    }
+    let repos: Vec<GhRepo> = resp.json().await.map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    for r in repos {
+        let rel_url = format!(
+            "https://api.github.com/repos/{}/releases?per_page=1",
+            r.full_name
+        );
+        let mut has = false;
+        let mut tag = String::new();
+        if let Ok(rr) = gget(&client(), &rel_url, token).send().await {
+            if rr.status().is_success() {
+                if let Ok(list) = rr.json::<Vec<GhRelease>>().await {
+                    if let Some(first) = list.into_iter().next() {
+                        if !first.draft {
+                            has = true;
+                            tag = first.tag_name;
+                        }
+                    }
+                }
+            }
+        }
+        out.push(DiscoveredRepo {
+            name: r.name,
+            full_name: r.full_name,
+            description: r.description.unwrap_or_default(),
+            html_url: r.html_url,
+            has_releases: has,
+            latest_tag: tag,
+        });
+    }
+    out.sort_by(|a, b| b.has_releases.cmp(&a.has_releases));
+    Ok(out)
+}
+
+/// 校验令牌并返回 (登录名, 限额, 剩余, 重置时间戳)。
+pub async fn auth_status(token: &str) -> Result<(String, u64, u64, u64), String> {
+    if token.trim().is_empty() {
+        return Err("请填写 GitHub Personal Access Token".into());
+    }
+    let c = client();
+    let u_resp = gget(&c, "https://api.github.com/user", Some(token))
+        .send()
+        .await
+        .map_err(|e| format!("网络错误: {e}"))?;
+    if u_resp.status().as_u16() == 401 {
+        return Err("令牌无效或已过期".into());
+    }
+    if !u_resp.status().is_success() {
+        return Err(format!("校验失败: HTTP {}", u_resp.status().as_u16()));
+    }
+    let uj: serde_json::Value = u_resp.json().await.map_err(|e| e.to_string())?;
+    let login = uj
+        .get("login")
+        .and_then(|v| v.as_str())
+        .unwrap_or("unknown")
+        .to_string();
+
+    let mut limit = 0u64;
+    let mut remaining = 0u64;
+    let mut reset = 0u64;
+    if let Ok(r_resp) = gget(&c, "https://api.github.com/rate_limit", Some(token))
+        .send()
+        .await
+    {
+        if let Ok(rj) = r_resp.json::<serde_json::Value>().await {
+            if let Some(core) = rj.get("resources").and_then(|r| r.get("core")) {
+                limit = core.get("limit").and_then(|v| v.as_u64()).unwrap_or(0);
+                remaining = core.get("remaining").and_then(|v| v.as_u64()).unwrap_or(0);
+                reset = core.get("reset").and_then(|v| v.as_u64()).unwrap_or(0);
+            }
+        }
+    }
+    Ok((login, limit, remaining, reset))
 }
 
 #[cfg(test)]
@@ -344,7 +505,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn live_fetch_novafiles() {
-        let reps = fetch_releases_raw("1423926549/novafiles")
+        let reps = fetch_releases_raw("1423926549/novafiles", None)
             .await
             .expect("fetch releases");
         assert!(!reps.is_empty());
@@ -355,61 +516,4 @@ mod tests {
             "expected an exe asset"
         );
     }
-}
-
-pub async fn discover(app: &AppHandle, username: &str) -> Result<Vec<DiscoveredRepo>, String> {
-    let _ = app;
-    let url = format!(
-        "https://api.github.com/users/{}/repos?per_page=100&sort=updated",
-        username
-    );
-    let resp = client()
-        .get(&url)
-        .header("Accept", "application/vnd.github+json")
-        .send()
-        .await
-        .map_err(|e| format!("网络错误: {e}"))?;
-    let status = resp.status();
-    if status.as_u16() == 403 || status.as_u16() == 429 {
-        return Err("GitHub API 限流，请稍后重试".into());
-    }
-    if !status.is_success() {
-        return Err(format!("获取仓库失败: HTTP {}", status.as_u16()));
-    }
-    let repos: Vec<GhRepo> = resp.json().await.map_err(|e| e.to_string())?;
-    let mut out = Vec::new();
-    for r in repos {
-        // check releases (latest only) to mark usable
-        let rel_url = format!("https://api.github.com/repos/{}/releases?per_page=1", r.full_name);
-        let mut has = false;
-        let mut tag = String::new();
-        if let Ok(rr) = client()
-            .get(&rel_url)
-            .header("Accept", "application/vnd.github+json")
-            .send()
-            .await
-        {
-            if rr.status().is_success() {
-                if let Ok(list) = rr.json::<Vec<GhRelease>>().await {
-                    if let Some(first) = list.into_iter().next() {
-                        if !first.draft {
-                            has = true;
-                            tag = first.tag_name;
-                        }
-                    }
-                }
-            }
-        }
-        out.push(DiscoveredRepo {
-            name: r.name,
-            full_name: r.full_name,
-            description: r.description.unwrap_or_default(),
-            html_url: r.html_url,
-            has_releases: has,
-            latest_tag: tag,
-        });
-    }
-    // usable repos first
-    out.sort_by(|a, b| b.has_releases.cmp(&a.has_releases));
-    Ok(out)
 }

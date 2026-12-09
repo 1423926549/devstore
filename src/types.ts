@@ -1,6 +1,6 @@
 export interface AppConfig {
-  username: string;
-  repos: string[];
+  catalogUrl: string;
+  githubToken: string;
   downloadDir: string;
   installerType: string;
   silentInstall: boolean;
@@ -65,6 +65,7 @@ export interface DiscoveredRepo {
 export interface ListAppsResult {
   apps: AppWithState[];
   errors: string[];
+  storeName: string;
 }
 
 export interface DownloadProgress {
@@ -73,4 +74,11 @@ export interface DownloadProgress {
   total: number;
   percent: number;
   done: boolean;
+}
+
+export interface AuthStatus {
+  login: string;
+  limit: number;
+  remaining: number;
+  reset: number;
 }

@@ -3,15 +3,18 @@
 一个用 **Tauri 2 + React + TypeScript** 构建的 Windows 桌面「应用商店」，用来集中管理你发布在 **GitHub Releases** 上的软件。
 
 > 面向场景：你的每个 App 都以 GitHub Release 形式发布（`.exe` / `.msi` 安装包 + `latest.json`）。DevStore 把它们聚合成一个商店：浏览、搜索、检查更新、下载并静默安装、安装后自动启动。
+>
+> 商店通过本仓库根目录的 **`store.json`（中央清单）** 决定上架哪些应用——新增应用只需改这一个文件，用户端启动/刷新时自动同步，无需再分发新地址。
 
 ## 功能
 
-- **自动发现 + 手动维护仓库清单**：从指定 GitHub 用户/组织下发现带 Release 的公开仓库，也可手动增删 `owner/repo`。
+- **中央清单驱动**：客户端读取仓库里的 `store.json` 来决定展示哪些应用；新增应用只需编辑 `store.json`，用户端自动跟上。
+- **GitHub 登录（可选）**：填入 Personal Access Token 后，API 额度从 60 次/小时提升到 5000 次/小时，避免被限流。
 - **应用库 / 搜索**：卡片式应用列表，支持按名称、描述、仓库搜索。
 - **应用详情**：版本信息、安装包清单（exe/msi + 大小）、更新说明、完整版本历史。
 - **检查更新**：对比本地已安装版本与最新 Release，更新页聚合所有可更新应用，支持「全部更新」。
 - **下载 + 静默安装 + 自动启动**：默认下载 `exe`（NSIS），以 `/S` 静默安装（msi 用 `msiexec /qn`），安装完成后按设置自动启动。
-- **本地缓存**：Release 元数据缓存 30 分钟，减少 GitHub 请求（未登录限流 60 次/小时）。
+- **本地缓存**：Release 元数据与清单缓存 30 分钟，减少 GitHub 请求。
 
 ## 技术栈
 
@@ -75,6 +78,23 @@ npm run app:build
 
 ## 已知限制
 
-- GitHub 未认证接口限流 60 次/小时；自动发现会逐仓库检查 Release，仓库多时注意触发限流（已做 30 分钟缓存）。
+- GitHub 未认证接口限流 60 次/小时；在「设置 → GitHub 登录」填入 Personal Access Token 后可提升到 5000 次/小时。
 - 「安装后自动启动」依赖按目录名匹配定位 exe，极少数安装包安装目录命名与应用名差异过大时可能定位不到（不影响安装本身，可在详情页手动「打开」）。
 - 目前仅打包 Windows（NSIS / currentUser 安装模式）。
+
+## 中央清单格式（store.json）
+
+```json
+{
+  "name": "1423926549 的软件商店",
+  "apps": [
+    "1423926549/novafiles",
+    "1423926549/ferrodb-studio",
+    "1423926549/ashare-radar"
+  ]
+}
+```
+
+- `apps` 里每项是 `owner/repo`；客户端会拉取这些仓库的最新 Release。
+- 新增应用：在 `apps` 里加一行，提交后用户端刷新即出现；下线同理。
+- 客户端默认清单地址：`https://raw.githubusercontent.com/1423926549/devstore/main/store.json`
