@@ -302,15 +302,61 @@ pub fn app_info(full: &str, releases: &[Release]) -> AppInfo {
     }
 }
 
-pub async fn fill_meta(info: &mut AppInfo, token: Option<&str>) {
-    if let Ok(meta) = fetch_repo_meta(&info.full_name, token).await {
-        if let Some(d) = meta.description {
-            info.description = d;
+pub async fn fill_meta(
+    app: &AppHandle,
+    info: &mut AppInfo,
+    token: Option<&str>,
+    refresh: bool,
+) {
+    if let Ok((desc, url)) = get_repo_meta(app, &info.full_name, token, refresh).await {
+        if !desc.is_empty() {
+            info.description = desc;
         }
-        if !meta.html_url.is_empty() {
-            info.html_url = meta.html_url;
+        if !url.is_empty() {
+            info.html_url = url;
         }
     }
+}
+
+#[derive(Serialize, Deserialize)]
+struct MetaCache {
+    fetched_at: i64,
+    description: String,
+    html_url: String,
+}
+
+/// 仓库元数据（描述/主页）带 30 分钟缓存，减少请求。
+pub async fn get_repo_meta(
+    app: &AppHandle,
+    full: &str,
+    token: Option<&str>,
+    refresh: bool,
+) -> Result<(String, String), String> {
+    let cf = config::cache_dir(app).join(format!("meta__{}.json", full.replace('/', "__")));
+    if !refresh {
+        if let Ok(s) = fs::read_to_string(&cf) {
+            if let Ok(c) = serde_json::from_str::<MetaCache>(&s) {
+                if now_secs() - c.fetched_at < CACHE_TTL_SECS {
+                    return Ok((c.description, c.html_url));
+                }
+            }
+        }
+    }
+    let meta = fetch_repo_meta(full, token).await?;
+    let desc = meta.description.unwrap_or_default();
+    let url = if meta.html_url.is_empty() {
+        format!("https://github.com/{}", full)
+    } else {
+        meta.html_url
+    };
+    if let Ok(s) = serde_json::to_string(&MetaCache {
+        fetched_at: now_secs(),
+        description: desc.clone(),
+        html_url: url.clone(),
+    }) {
+        let _ = fs::write(&cf, s);
+    }
+    Ok((desc, url))
 }
 
 fn parse_ver(v: &str) -> Vec<u64> {

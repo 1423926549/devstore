@@ -73,3 +73,4 @@
 .refreshing-pill .spinner { width: 12px; height: 12px; border: 2px solid rgba(109, 94, 252, 0.3); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
 .icon-btn.spin svg { animation: spin 0.9s linear infinite; }
 .icon-btn.loading { pointer-events: none; opacity: 0.65; }
+.icon-btn.loading svg { animation: spin 0.9s linear infinite; }

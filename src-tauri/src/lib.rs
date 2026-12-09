@@ -98,11 +98,12 @@ struct ListAppsResult {
 #[tauri::command]
 async fn list_apps(app: AppHandle, refresh: bool) -> Result<ListAppsResult, String> {
     let cfg = config::load_config(&app);
-    let installed = config::load_installed(&app);
+    let mut installed = config::load_installed(&app);
     let token = cfg.github_token.clone();
     let mut apps = Vec::new();
     let mut errors = Vec::new();
     let mut store_name = String::new();
+    let mut changed = false;
 
     // 1) 从中央清单读取上架的应用列表
     let repos = match github::get_catalog(&app, &cfg.catalog_url, Some(&token), refresh).await {
@@ -122,10 +123,36 @@ async fn list_apps(app: AppHandle, refresh: bool) -> Result<ListAppsResult, Stri
     for full in &repos {
         match github::get_releases(&app, full, Some(&token), refresh).await {
             Ok(rel) => {
-                let info = github::app_info(full, &rel);
-                let inst = installed.get(full);
-                let has_update = match inst {
-                    Some(r) => github::is_newer(&info.latest_version, &r.version),
+                let mut info = github::app_info(full, &rel);
+                github::fill_meta(&app, &mut info, Some(&token), refresh).await;
+
+                // 已安装判断：优先用记录；没有记录时尝试探测系统里是否已安装
+                let mut installed_version = installed.get(full).map(|r| r.version.clone());
+                if installed_version.is_none() {
+                    let is_self = full == "1423926549/devstore";
+                    let found = if is_self {
+                        None
+                    } else {
+                        crate::installer::find_installed_exe(full)
+                    };
+                    if is_self || found.is_some() {
+                        installed_version = Some(info.latest_version.clone());
+                        installed.insert(
+                            full.clone(),
+                            InstalledRecord {
+                                version: info.latest_version.clone(),
+                                exe_path: found
+                                    .as_ref()
+                                    .map(|p| p.to_string_lossy().to_string()),
+                                installed_at: now_millis(),
+                            },
+                        );
+                        changed = true;
+                    }
+                }
+
+                let has_update = match &installed_version {
+                    Some(v) => github::is_newer(&info.latest_version, v),
                     None => false,
                 };
                 let notes = github::latest_of(&rel)
@@ -133,7 +160,7 @@ async fn list_apps(app: AppHandle, refresh: bool) -> Result<ListAppsResult, Stri
                     .unwrap_or_default();
                 apps.push(AppWithState {
                     info,
-                    installed_version: inst.map(|r| r.version.clone()),
+                    installed_version,
                     has_update,
                     release_notes: notes,
                     updates_count: if has_update { 1 } else { 0 },
@@ -141,6 +168,10 @@ async fn list_apps(app: AppHandle, refresh: bool) -> Result<ListAppsResult, Stri
             }
             Err(e) => errors.push(format!("{}: {}", full, e)),
         }
+    }
+
+    if changed {
+        let _ = config::save_installed(&app, &installed);
     }
 
     Ok(ListAppsResult {
@@ -156,7 +187,7 @@ async fn get_app_detail(app: AppHandle, full_name: String) -> Result<AppDetail, 
     let token = cfg.github_token.clone();
     let rel = github::get_releases(&app, &full_name, Some(&token), false).await?;
     let mut info = github::app_info(&full_name, &rel);
-    github::fill_meta(&mut info, Some(&token)).await;
+    github::fill_meta(&app, &mut info, Some(&token), false).await;
     let installed = config::load_installed(&app);
     let rec = installed.get(&full_name);
     Ok(AppDetail {

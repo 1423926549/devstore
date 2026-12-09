@@ -49,7 +49,7 @@ export function Updates({
         )}
         <div className="topbar-right">
           <div
-            className={"icon-btn link" + (loading ? " spin loading" : "")}
+            className={"icon-btn link" + (loading ? " loading" : "")}
             onClick={loading ? undefined : onRefresh}
             title={loading ? "刷新中…" : "刷新"}
           >
