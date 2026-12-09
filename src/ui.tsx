@@ -2,11 +2,13 @@ import React from "react";
 import nova from "./assets/icons/novafiles.png";
 import ferro from "./assets/icons/ferrodb-studio.png";
 import ashare from "./assets/icons/ashare-radar.png";
+import devstore from "./assets/icons/devstore.png";
 
 const ICONS: Record<string, string> = {
   novafiles: nova,
   "ferrodb-studio": ferro,
   "ashare-radar": ashare,
+  devstore: devstore,
 };
 
 const GRADS = [
@@ -89,6 +91,7 @@ const NAMES: Record<string, string> = {
   novafiles: "NovaFiles",
   "ferrodb-studio": "FerroDB Studio",
   "ashare-radar": "A-Share Radar",
+  devstore: "DevStore",
 };
 
 export function displayName(full: string): string {
