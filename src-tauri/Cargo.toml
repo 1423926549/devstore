@@ -23,6 +23,7 @@ winreg = "0.52"
 sha2 = "0.10"
 base64 = "0.22"
 rand = "0.8"
+webbrowser = "1"
 
 [profile.release]
 opt-level = "s"

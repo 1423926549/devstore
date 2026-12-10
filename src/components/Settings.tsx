@@ -92,12 +92,12 @@ export function Settings({
               </svg>
               GitHub 登录
             </h3>
-            <p className="sub">用 GitHub 账号授权登录（应用内弹窗，点「Authorize」即完成，额度 5000 次/小时）</p>
+            <p className="sub">用 GitHub 账号授权登录：弹出系统浏览器授权，完成后自动返回应用（额度 5000 次/小时）</p>
 
             {draft.oauthClientId && draft.oauthClientSecret ? (
               <div style={{ fontSize: 12.5, color: "var(--muted)", padding: "6px 0 8px", lineHeight: 1.7 }}>
-                已内置 GitHub OAuth 应用，直接点下方「使用 GitHub 登录」，在弹窗中点
-                <b> Authorize </b>即可，无需填写任何信息。
+                已内置 GitHub OAuth 应用。点下方「使用 GitHub 登录」会打开系统浏览器，点
+                <b> Authorize </b>后浏览器显示“授权成功”，应用会自动登录并切回前台，无需填写任何信息。
               </div>
             ) : (
               <>
@@ -150,7 +150,7 @@ export function Settings({
                     <path d="M15 7a4 4 0 1 0-3.5 4H9v3H6v3H3v-4l6-6" />
                     <circle cx="16" cy="8" r="0.6" fill="currentColor" />
                   </svg>
-                  {loggingIn ? "正在等待授权…" : "使用 GitHub 登录"}
+                  {loggingIn ? "请在浏览器完成授权…" : "使用 GitHub 登录"}
                 </button>
               )}
             </div>

@@ -2,7 +2,7 @@ use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::time::Duration;
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
@@ -110,6 +110,12 @@ async fn exchange(
         .ok_or_else(|| "未获取到 access_token".to_string())
 }
 
+fn open_in_browser(url: &str) -> Result<(), String> {
+    webbrowser::open(url)
+        .map(|_| ())
+        .map_err(|e| format!("打开浏览器失败: {e}"))
+}
+
 async fn accept_code(listener: &TcpListener, state: &str) -> Result<String, String> {
     loop {
         let (mut sock, _) = listener.accept().await.map_err(|e| e.to_string())?;
@@ -126,9 +132,12 @@ async fn accept_code(listener: &TcpListener, state: &str) -> Result<String, Stri
             .to_string();
         if let Some(code) = query_param(&path, "code") {
             let st = query_param(&path, "state").unwrap_or_default();
-            let body = "<!doctype html><html><head><meta charset='utf-8'><title>DevStore</title></head>\
-<body style='font-family:Segoe UI,sans-serif;text-align:center;padding:60px;color:#101322'>\
-<h2>✅ 登录成功</h2><p>已完成 GitHub 授权，请返回 DevStore（本窗口会自动关闭）。</p></body></html>";
+            let body = "<!doctype html><html><head><meta charset='utf-8'><title>DevStore 授权成功</title></head>\
+<body style='font-family:Segoe UI,sans-serif;text-align:center;padding:64px;color:#101322'>\
+<div style='font-size:44px'>✅</div><h2>授权成功</h2>\
+<p style='color:#6b7183'>已获得 GitHub 授权，正在返回 DevStore…<br>可以关闭本页面。</p>\
+<script>setTimeout(function(){try{window.close()}catch(e){}},800)</script>\
+</body></html>";
             let resp = format!(
                 "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                 body.as_bytes().len(),
@@ -174,24 +183,10 @@ pub async fn login_pkce(
         urlencode(&challenge),
     );
 
-    if let Some(w) = app.get_webview_window("github-oauth") {
-        let _ = w.close();
-    }
-    let _win = WebviewWindowBuilder::new(
-        app,
-        "github-oauth",
-        WebviewUrl::External(auth_url.parse().map_err(|e| format!("授权地址解析失败: {e}"))?),
-    )
-    .title("GitHub 登录")
-    .inner_size(560.0, 720.0)
-    .center()
-    .build()
-    .map_err(|e| format!("打开登录窗口失败: {e}"))?;
+    // 用系统默认浏览器打开授权页：复用浏览器里已登录的 GitHub 会话
+    open_in_browser(&auth_url)?;
 
     let result = tokio::time::timeout(Duration::from_secs(300), accept_code(&listener, &state)).await;
-    if let Some(w) = app.get_webview_window("github-oauth") {
-        let _ = w.close();
-    }
     let code = match result {
         Ok(r) => r?,
         Err(_) => return Err("登录超时，请重试".into()),
@@ -199,6 +194,14 @@ pub async fn login_pkce(
 
     let token = exchange(client_id.trim(), client_secret.trim(), &code, &verifier).await?;
     let (login, limit, remaining, reset) = crate::github::auth_status(&token).await?;
+
+    // 授权完成后把应用主窗口切回前台
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+
     Ok(LoginResult {
         token,
         login,
