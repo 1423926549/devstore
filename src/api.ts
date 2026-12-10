@@ -37,6 +37,9 @@ export const api = {
     IN_TAURI ? invoke("oauth_login_start") : mock.oauthLoginStart(),
   oauthLoginWait: (deviceCode: string, interval: number): Promise<LoginResult> =>
     IN_TAURI ? invoke("oauth_login_wait", { deviceCode, interval }) : mock.oauthLoginWait(),
+  // GitHub OAuth 授权码 + PKCE（应用内弹窗，点 Authorize 即完成）
+  oauthLoginPkce: (): Promise<LoginResult> =>
+    IN_TAURI ? invoke("oauth_login_pkce") : mock.oauthLoginPkce(),
 };
 
 export type { AppWithState } from "./types";

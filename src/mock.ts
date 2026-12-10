@@ -8,12 +8,13 @@ import type {
   ListAppsResult,
   Release,
   AuthStatus,
+  LoginResult,
 } from "./types";
 
 const defaultConfig: AppConfig = {
   catalogUrl: "https://api.github.com/repos/1423926549/devstore/contents/store.json?ref=main",
   githubToken: "",
-  oauthClientId: "Iv1.b507a08c87ecfe98",
+  oauthClientId: "",
   downloadDir: "C:\\Users\\he142\\Downloads\\DevStore",
   installerType: "exe",
   silentInstall: true,
@@ -175,9 +176,13 @@ export const mock = {
       interval: 5,
     };
   },
-  async oauthLoginWait() {
+  async oauthLoginWait(): Promise<LoginResult> {
     await delay(600);
     return { token: "gho_mock_token", login: "1423926549", limit: 5000, remaining: 4998, reset: 0 };
+  },
+  async oauthLoginPkce(): Promise<LoginResult> {
+    await delay(600);
+    return { token: "ghu_mock_token", login: "1423926549", limit: 5000, remaining: 4998, reset: 0 };
   },
   async saveConfig(c: AppConfig): Promise<void> {
     current = c;

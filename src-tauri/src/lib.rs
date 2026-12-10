@@ -1,6 +1,7 @@
 mod config;
 mod github;
 mod installer;
+mod oauth;
 
 use config::{AppConfig, InstalledRecord};
 use github::{AppDetail, AppWithState, DiscoveredRepo};
@@ -85,6 +86,15 @@ async fn oauth_login_wait(
         remaining,
         reset,
     })
+}
+
+#[tauri::command]
+async fn oauth_login_pkce(app: AppHandle) -> Result<oauth::LoginResult, String> {
+    let mut cfg = config::load_config(&app);
+    let res = oauth::login_pkce(&app, &cfg.oauth_client_id).await?;
+    cfg.github_token = res.token.clone();
+    config::save_config(&app, &cfg)?;
+    Ok(res)
 }
 
 #[derive(serde::Serialize)]
@@ -308,6 +318,7 @@ pub fn run() {
             github_auth_status,
             oauth_login_start,
             oauth_login_wait,
+            oauth_login_pkce,
             list_apps,
             get_app_detail,
             download_install,

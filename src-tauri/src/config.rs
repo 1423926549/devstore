@@ -9,9 +9,12 @@ use tauri::{AppHandle, Manager};
 pub const DEFAULT_CATALOG_URL: &str =
     "https://api.github.com/repos/1423926549/devstore/contents/store.json?ref=main";
 
-/// GitHub OAuth App 的 client_id（设备流不需要 client_secret）。
-/// 默认使用 GitHub CLI 的公开 client_id，可替换成你自己注册的 OAuth App。
-pub const DEFAULT_OAUTH_CLIENT_ID: &str = "Iv1.b507a08c87ecfe98";
+/// GitHub OAuth App 的 client_id（授权码 + PKCE，无需 client_secret）。
+/// 需在 GitHub 注册 OAuth App，并把回调地址设为 http://127.0.0.1:43521/callback。
+pub const DEFAULT_OAUTH_CLIENT_ID: &str = "";
+
+/// 旧设备流使用的 GitHub CLI client_id，迁移时清空，改用用户自己的 OAuth App。
+const LEGACY_GH_CLIENT_ID: &str = "Iv1.b507a08c87ecfe98";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -92,6 +95,11 @@ pub fn load_config(app: &AppHandle) -> AppConfig {
                     .contains("raw.githubusercontent.com/1423926549/devstore")
             {
                 c.catalog_url = DEFAULT_CATALOG_URL.into();
+                let _ = save_config(app, &c);
+            }
+            // 迁移旧版本：设备流的 gh client_id 不适用于 PKCE，清空让用户填自己的
+            if c.oauth_client_id == LEGACY_GH_CLIENT_ID {
+                c.oauth_client_id = String::new();
                 let _ = save_config(app, &c);
             }
             return c;

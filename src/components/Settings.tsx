@@ -20,7 +20,6 @@ export function Settings({
   const [draft, setDraft] = useState<AppConfig>(config);
   const [status, setStatus] = useState<AuthStatus | null>(null);
   const [loggingIn, setLoggingIn] = useState(false);
-  const [device, setDevice] = useState<{ userCode: string; verificationUri: string } | null>(null);
 
   useEffect(() => setDraft(config), [config]);
 
@@ -37,23 +36,24 @@ export function Settings({
   const patch = (p: Partial<AppConfig>) => setDraft((d) => ({ ...d, ...p }));
 
   const login = async () => {
+    const cid = draft.oauthClientId.trim();
+    if (!cid) {
+      push("err", "请先填写 GitHub OAuth App 的 Client ID");
+      return;
+    }
     setLoggingIn(true);
-    setDevice(null);
     try {
-      const st = await api.oauthLoginStart();
-      setDevice({ userCode: st.userCode, verificationUri: st.verificationUri });
-      api.openUrl(st.verificationUri).catch(() => {});
-      const res = await api.oauthLoginWait(st.deviceCode, st.interval);
+      await api.saveConfig({ ...draft, oauthClientId: cid });
+      const res = await api.oauthLoginPkce();
       setStatus({ login: res.login, limit: res.limit, remaining: res.remaining, reset: res.reset });
-      const next = { ...draft, githubToken: res.token };
-      patch({ githubToken: res.token });
+      const next = { ...draft, oauthClientId: cid, githubToken: res.token };
+      patch({ githubToken: res.token, oauthClientId: cid });
       onSave(next);
       push("ok", `已登录 GitHub：${res.login}`);
     } catch (e: any) {
       push("err", String(e));
     } finally {
       setLoggingIn(false);
-      setDevice(null);
     }
   };
 
@@ -91,7 +91,22 @@ export function Settings({
               </svg>
               GitHub 登录
             </h3>
-            <p className="sub">用 GitHub 账号授权登录，额度从 60 次/小时提升到 5000 次/小时，避免限流</p>
+            <p className="sub">用 GitHub 账号授权登录（应用内弹窗，点「Authorize」即完成，额度 5000 次/小时）</p>
+
+            <div className="set-row" style={{ display: "block", paddingBottom: 6 }}>
+              <div className="lbl">OAuth App Client ID</div>
+              <div className="hint" style={{ marginBottom: 8 }}>
+                在你的 GitHub「Settings → Developer settings → OAuth Apps」新建应用，回调地址填{" "}
+                <b style={{ color: "var(--accent)" }}>http://127.0.0.1:43521/callback</b>，然后把 Client ID 填到这里
+              </div>
+              <input
+                className="field"
+                style={{ width: "100%" }}
+                placeholder="例如 Ov23liXXXXXXXXXXXXXX"
+                value={draft.oauthClientId}
+                onChange={(e) => patch({ oauthClientId: e.target.value })}
+              />
+            </div>
 
             <div className="set-row">
               <div className="lbl">登录状态</div>
@@ -104,54 +119,21 @@ export function Settings({
               )}
             </div>
 
-            {device ? (
-              <div
-                style={{
-                  background: "#f6f7fb",
-                  border: "1px solid var(--line)",
-                  borderRadius: 12,
-                  padding: "16px 18px",
-                  marginTop: 6,
-                }}
-              >
-                <div style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.8 }}>
-                  已在浏览器打开授权页。若没有自动打开，请访问
-                  <b> github.com/login/device </b>，输入下面的验证码：
-                </div>
-                <div
-                  style={{
-                    fontFamily: "Consolas, monospace",
-                    fontSize: 30,
-                    fontWeight: 700,
-                    letterSpacing: 4,
-                    color: "var(--accent)",
-                    textAlign: "center",
-                    padding: "12px 0",
-                  }}
-                >
-                  {device.userCode}
-                </div>
-                <div style={{ fontSize: 12.5, color: "var(--faint)", textAlign: "center" }}>
-                  ⏳ 等待你在 GitHub 上确认授权…
-                </div>
-              </div>
-            ) : status ? (
-              <div style={{ display: "flex", gap: 10, paddingTop: 6 }}>
+            <div style={{ display: "flex", gap: 10, paddingTop: 6 }}>
+              {status ? (
                 <button className="btn btn-ghost small" onClick={logout}>
                   退出登录
                 </button>
-              </div>
-            ) : (
-              <div style={{ display: "flex", gap: 10, paddingTop: 6 }}>
+              ) : (
                 <button className="btn btn-primary" disabled={loggingIn} onClick={login}>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}>
                     <path d="M15 7a4 4 0 1 0-3.5 4H9v3H6v3H3v-4l6-6" />
                     <circle cx="16" cy="8" r="0.6" fill="currentColor" />
                   </svg>
-                  {loggingIn ? "正在登录…" : "使用 GitHub 登录"}
+                  {loggingIn ? "正在等待授权…" : "使用 GitHub 登录"}
                 </button>
-              </div>
-            )}
+              )}
+            </div>
           </div>
 
           <div className="set-card">
