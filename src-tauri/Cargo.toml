@@ -1,6 +1,6 @@
 [package]
 name = "devstore"
-version = "0.1.0"
+version = "0.1.1"
 description = "DevStore - GitHub release app store"
 authors = ["1423926549"]
 edition = "2021"
