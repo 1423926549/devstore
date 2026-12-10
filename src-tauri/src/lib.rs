@@ -91,7 +91,7 @@ async fn oauth_login_wait(
 #[tauri::command]
 async fn oauth_login_pkce(app: AppHandle) -> Result<oauth::LoginResult, String> {
     let mut cfg = config::load_config(&app);
-    let res = oauth::login_pkce(&app, &cfg.oauth_client_id).await?;
+    let res = oauth::login_pkce(&app, &cfg.oauth_client_id, &cfg.oauth_client_secret).await?;
     cfg.github_token = res.token.clone();
     config::save_config(&app, &cfg)?;
     Ok(res)

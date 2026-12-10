@@ -15,6 +15,7 @@ const defaultConfig: AppConfig = {
   catalogUrl: "https://api.github.com/repos/1423926549/devstore/contents/store.json?ref=main",
   githubToken: "",
   oauthClientId: "",
+  oauthClientSecret: "",
   downloadDir: "C:\\Users\\he142\\Downloads\\DevStore",
   installerType: "exe",
   silentInstall: true,

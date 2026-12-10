@@ -37,17 +37,18 @@ export function Settings({
 
   const login = async () => {
     const cid = draft.oauthClientId.trim();
-    if (!cid) {
-      push("err", "请先填写 GitHub OAuth App 的 Client ID");
+    const sec = draft.oauthClientSecret.trim();
+    if (!cid || !sec) {
+      push("err", "请先填写 GitHub OAuth App 的 Client ID 和 Client Secret");
       return;
     }
     setLoggingIn(true);
     try {
-      await api.saveConfig({ ...draft, oauthClientId: cid });
+      await api.saveConfig({ ...draft, oauthClientId: cid, oauthClientSecret: sec });
       const res = await api.oauthLoginPkce();
       setStatus({ login: res.login, limit: res.limit, remaining: res.remaining, reset: res.reset });
-      const next = { ...draft, oauthClientId: cid, githubToken: res.token };
-      patch({ githubToken: res.token, oauthClientId: cid });
+      const next = { ...draft, oauthClientId: cid, oauthClientSecret: sec, githubToken: res.token };
+      patch({ githubToken: res.token, oauthClientId: cid, oauthClientSecret: sec });
       onSave(next);
       push("ok", `已登录 GitHub：${res.login}`);
     } catch (e: any) {
@@ -96,15 +97,30 @@ export function Settings({
             <div className="set-row" style={{ display: "block", paddingBottom: 6 }}>
               <div className="lbl">OAuth App Client ID</div>
               <div className="hint" style={{ marginBottom: 8 }}>
-                在你的 GitHub「Settings → Developer settings → OAuth Apps」新建应用，回调地址填{" "}
-                <b style={{ color: "var(--accent)" }}>http://127.0.0.1:43521/callback</b>，然后把 Client ID 填到这里
+                在 GitHub「Settings → Developer settings → OAuth Apps」新建应用，回调地址填{" "}
+                <b style={{ color: "var(--accent)" }}>http://127.0.0.1:43521/callback</b>
               </div>
               <input
                 className="field"
                 style={{ width: "100%" }}
-                placeholder="例如 Ov23liXXXXXXXXXXXXXX"
+                placeholder="Client ID，例如 Ov23liXXXXXXXXXXXXXX"
                 value={draft.oauthClientId}
                 onChange={(e) => patch({ oauthClientId: e.target.value })}
+              />
+            </div>
+
+            <div className="set-row" style={{ display: "block", paddingBottom: 6 }}>
+              <div className="lbl">OAuth App Client Secret</div>
+              <div className="hint" style={{ marginBottom: 8 }}>
+                GitHub 网页授权流换取 token 仍需要 Client Secret（仅保存在本机，不上传）
+              </div>
+              <input
+                className="field"
+                style={{ width: "100%" }}
+                type="password"
+                placeholder="Client Secret"
+                value={draft.oauthClientSecret}
+                onChange={(e) => patch({ oauthClientSecret: e.target.value })}
               />
             </div>
 

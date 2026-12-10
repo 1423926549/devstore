@@ -23,6 +23,8 @@ pub struct AppConfig {
     pub github_token: String,
     #[serde(default = "default_oauth_client_id")]
     pub oauth_client_id: String,
+    #[serde(default)]
+    pub oauth_client_secret: String,
     pub download_dir: String,
     pub installer_type: String,
     pub silent_install: bool,
@@ -42,6 +44,7 @@ impl Default for AppConfig {
             catalog_url: DEFAULT_CATALOG_URL.into(),
             github_token: String::new(),
             oauth_client_id: DEFAULT_OAUTH_CLIENT_ID.into(),
+            oauth_client_secret: String::new(),
             download_dir: format!("{}\\Downloads\\DevStore", home),
             installer_type: "exe".into(),
             silent_install: true,

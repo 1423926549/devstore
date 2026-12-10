@@ -78,6 +78,7 @@ fn query_param(path: &str, name: &str) -> Option<String> {
 
 async fn exchange(
     client_id: &str,
+    client_secret: &str,
     code: &str,
     verifier: &str,
 ) -> Result<String, String> {
@@ -89,6 +90,7 @@ async fn exchange(
         .header("Accept", "application/json")
         .form(&[
             ("client_id", client_id),
+            ("client_secret", client_secret),
             ("code", code),
             ("redirect_uri", CALLBACK_URL),
             ("code_verifier", verifier),
@@ -146,9 +148,13 @@ async fn accept_code(listener: &TcpListener, state: &str) -> Result<String, Stri
 }
 
 /// 完整 PKCE 授权流程：应用内窗口打开 GitHub 授权页 → 本地回环接收 code → 用 PKCE 换 token。
-pub async fn login_pkce(app: &AppHandle, client_id: &str) -> Result<LoginResult, String> {
-    if client_id.trim().is_empty() {
-        return Err("请先在设置里填写 GitHub OAuth App 的 Client ID（并设置回调 http://127.0.0.1:43521/callback）".into());
+pub async fn login_pkce(
+    app: &AppHandle,
+    client_id: &str,
+    client_secret: &str,
+) -> Result<LoginResult, String> {
+    if client_id.trim().is_empty() || client_secret.trim().is_empty() {
+        return Err("请先在设置里填写 GitHub OAuth App 的 Client ID 和 Client Secret（回调设为 http://127.0.0.1:43521/callback）".into());
     }
     let verifier = b64(&rnd(32));
     let digest = Sha256::digest(verifier.as_bytes());
@@ -191,7 +197,7 @@ pub async fn login_pkce(app: &AppHandle, client_id: &str) -> Result<LoginResult,
         Err(_) => return Err("登录超时，请重试".into()),
     };
 
-    let token = exchange(client_id.trim(), &code, &verifier).await?;
+    let token = exchange(client_id.trim(), client_secret.trim(), &code, &verifier).await?;
     let (login, limit, remaining, reset) = crate::github::auth_status(&token).await?;
     Ok(LoginResult {
         token,

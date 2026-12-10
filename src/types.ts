@@ -2,6 +2,7 @@ export interface AppConfig {
   catalogUrl: string;
   githubToken: string;
   oauthClientId: string;
+  oauthClientSecret: string;
   downloadDir: string;
   installerType: string;
   silentInstall: boolean;
