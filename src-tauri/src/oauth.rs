@@ -76,7 +76,28 @@ fn query_param(path: &str, name: &str) -> Option<String> {
     None
 }
 
+fn olog(app: &AppHandle, msg: &str) {
+    use std::io::Write;
+    let p = crate::config::data_dir(app).join("oauth.log");
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&p) {
+        let ts = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let _ = writeln!(f, "[{}] {}", ts, msg);
+    }
+}
+
+fn truncate(s: &str, n: usize) -> String {
+    if s.len() <= n {
+        s.to_string()
+    } else {
+        format!("{}…", &s[..n.min(s.len())])
+    }
+}
+
 async fn exchange(
+    app: &AppHandle,
     client_id: &str,
     client_secret: &str,
     code: &str,
@@ -97,17 +118,40 @@ async fn exchange(
             ("grant_type", "authorization_code"),
         ])
         .send()
-        .await
-        .map_err(|e| format!("网络错误: {e}"))?;
-    let v: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
+        .await;
+    let resp = match resp {
+        Ok(r) => r,
+        Err(e) => {
+            let m = format!("网络错误: {e}");
+            olog(app, &m);
+            return Err(m);
+        }
+    };
+    let status = resp.status().as_u16();
+    let text = resp.text().await.unwrap_or_default();
+    olog(app, &format!("exchange status={} body_len={}", status, text.len()));
+    let v: serde_json::Value = match serde_json::from_str(&text) {
+        Ok(v) => v,
+        Err(e) => {
+            olog(app, &format!("exchange parse err: {e} body={}", truncate(&text, 400)));
+            return Err(format!("解析 token 失败: {e} ({})", truncate(&text, 200)));
+        }
+    };
     if let Some(err) = v["error"].as_str() {
         let desc = v["error_description"].as_str().unwrap_or("");
+        olog(app, &format!("exchange error={} desc={}", err, desc));
         return Err(format!("授权失败: {err} {desc}"));
     }
-    v["access_token"]
-        .as_str()
-        .map(|s| s.to_string())
-        .ok_or_else(|| "未获取到 access_token".to_string())
+    match v["access_token"].as_str() {
+        Some(t) => {
+            olog(app, &format!("exchange OK token_len={}", t.len()));
+            Ok(t.to_string())
+        }
+        None => {
+            olog(app, &format!("no access_token body={}", truncate(&text, 400)));
+            Err("未获取到 access_token".into())
+        }
+    }
 }
 
 fn open_in_browser(url: &str) -> Result<(), String> {
@@ -132,10 +176,10 @@ async fn accept_code(listener: &TcpListener, state: &str) -> Result<String, Stri
             .to_string();
         if let Some(code) = query_param(&path, "code") {
             let st = query_param(&path, "state").unwrap_or_default();
-            let body = "<!doctype html><html><head><meta charset='utf-8'><title>DevStore 授权成功</title></head>\
+            let body = "<!doctype html><html><head><meta charset='utf-8'><title>DevStore</title></head>\
 <body style='font-family:Segoe UI,sans-serif;text-align:center;padding:64px;color:#101322'>\
-<div style='font-size:44px'>✅</div><h2>授权成功</h2>\
-<p style='color:#6b7183'>已获得 GitHub 授权，正在返回 DevStore…<br>可以关闭本页面。</p>\
+<div style='font-size:44px'>✅</div><h2>已收到 GitHub 授权</h2>\
+<p style='color:#6b7183'>正在完成登录，请回到 DevStore 查看。可以关闭本页面。</p>\
 <script>setTimeout(function(){try{window.close()}catch(e){}},800)</script>\
 </body></html>";
             let resp = format!(
@@ -184,16 +228,39 @@ pub async fn login_pkce(
     );
 
     // 用系统默认浏览器打开授权页：复用浏览器里已登录的 GitHub 会话
+    olog(
+        app,
+        &format!(
+            "login start client_id_len={} secret_len={} redirect={} auth_url={}",
+            client_id.trim().len(),
+            client_secret.trim().len(),
+            CALLBACK_URL,
+            auth_url
+        ),
+    );
     open_in_browser(&auth_url)?;
 
     let result = tokio::time::timeout(Duration::from_secs(300), accept_code(&listener, &state)).await;
     let code = match result {
         Ok(r) => r?,
-        Err(_) => return Err("登录超时，请重试".into()),
+        Err(_) => {
+            olog(app, "accept timeout");
+            return Err("登录超时，请重试".into());
+        }
     };
+    olog(app, &format!("got code len={}", code.len()));
 
-    let token = exchange(client_id.trim(), client_secret.trim(), &code, &verifier).await?;
-    let (login, limit, remaining, reset) = crate::github::auth_status(&token).await?;
+    let token = exchange(app, client_id.trim(), client_secret.trim(), &code, &verifier).await?;
+
+    // 取用户信息失败不影响登录（token 已拿到）
+    let (login, limit, remaining, reset) = match crate::github::auth_status(&token).await {
+        Ok(v) => v,
+        Err(e) => {
+            olog(app, &format!("auth_status err: {e}"));
+            (String::from("已登录"), 5000, 0, 0)
+        }
+    };
+    olog(app, "login done");
 
     // 授权完成后把应用主窗口切回前台
     if let Some(w) = app.get_webview_window("main") {
