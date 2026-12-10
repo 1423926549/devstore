@@ -100,3 +100,9 @@ export interface LoginResult {
   remaining: number;
   reset: number;
 }
+
+export interface SelfUpdate {
+  current: string;
+  latest: string;
+  hasUpdate: boolean;
+}

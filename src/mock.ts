@@ -9,6 +9,7 @@ import type {
   Release,
   AuthStatus,
   LoginResult,
+  SelfUpdate,
 } from "./types";
 
 const defaultConfig: AppConfig = {
@@ -184,6 +185,13 @@ export const mock = {
   async oauthLoginPkce(): Promise<LoginResult> {
     await delay(600);
     return { token: "ghu_mock_token", login: "1423926549", limit: 5000, remaining: 4998, reset: 0 };
+  },
+  async getAppVersion(): Promise<string> {
+    return "0.1.2";
+  },
+  async checkSelfUpdate(): Promise<SelfUpdate> {
+    await delay(400);
+    return { current: "0.1.2", latest: "v0.1.2", hasUpdate: false };
   },
   async saveConfig(c: AppConfig): Promise<void> {
     current = c;

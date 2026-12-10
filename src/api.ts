@@ -6,6 +6,7 @@ import type {
   AuthStatus,
   OauthStart,
   LoginResult,
+  SelfUpdate,
 } from "./types";
 import { mock } from "./mock";
 
@@ -40,6 +41,10 @@ export const api = {
   // GitHub OAuth 授权码 + PKCE（应用内弹窗，点 Authorize 即完成）
   oauthLoginPkce: (): Promise<LoginResult> =>
     IN_TAURI ? invoke("oauth_login_pkce") : mock.oauthLoginPkce(),
+  getAppVersion: (): Promise<string> =>
+    IN_TAURI ? invoke("app_version") : mock.getAppVersion(),
+  checkSelfUpdate: (): Promise<SelfUpdate> =>
+    IN_TAURI ? invoke("check_self_update") : mock.checkSelfUpdate(),
 };
 
 export type { AppWithState } from "./types";

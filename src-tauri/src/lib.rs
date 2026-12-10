@@ -138,32 +138,33 @@ async fn list_apps(app: AppHandle, refresh: bool) -> Result<ListAppsResult, Stri
                 github::fill_meta(&app, &mut info, Some(&token), refresh).await;
 
                 // 已安装判断：优先用记录；没有记录时尝试探测系统里是否已安装
-                let mut installed_version = installed.get(full).map(|r| r.version.clone());
-                if installed_version.is_none() {
-                    let is_self = full == "1423926549/devstore";
-                    let detected: Option<(std::path::PathBuf, Option<String>)> = if is_self {
-                        std::env::current_exe()
-                            .ok()
-                            .map(|p| (p, Some(info.latest_version.clone())))
-                    } else {
-                        crate::installer::detect_install(full)
-                    };
-                    if let Some((exe_path, ver)) = detected {
-                        let iv = ver
-                            .filter(|s| !s.trim().is_empty())
-                            .unwrap_or_else(|| info.latest_version.clone());
-                        installed_version = Some(iv.clone());
-                        installed.insert(
-                            full.clone(),
-                            InstalledRecord {
-                                version: iv,
-                                exe_path: Some(exe_path.to_string_lossy().to_string()),
-                                installed_at: now_millis(),
-                            },
-                        );
-                        changed = true;
+                // 已安装状态：始终以注册表（真实安装）为准，回退到本地记录
+                let is_self = full == "1423926549/devstore";
+                let rec_version = installed.get(full).map(|r| r.version.clone());
+                let mut detected = crate::installer::detect_install(full);
+                if detected.is_none() && is_self {
+                    if let Ok(p) = std::env::current_exe() {
+                        detected = Some((p, None));
                     }
                 }
+                let installed_version = if let Some((exe_path, ver)) = detected {
+                    let iv = ver
+                        .filter(|s| !s.trim().is_empty())
+                        .or_else(|| rec_version.clone())
+                        .unwrap_or_else(|| info.latest_version.clone());
+                    installed.insert(
+                        full.clone(),
+                        InstalledRecord {
+                            version: iv.clone(),
+                            exe_path: Some(exe_path.to_string_lossy().to_string()),
+                            installed_at: now_millis(),
+                        },
+                    );
+                    changed = true;
+                    Some(iv)
+                } else {
+                    rec_version
+                };
 
                 let has_update = match &installed_version {
                     Some(v) => github::is_newer(&info.latest_version, v),
@@ -310,6 +311,36 @@ fn open_url(url: String) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+fn app_version() -> String {
+    env!("CARGO_PKG_VERSION").to_string()
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SelfUpdate {
+    current: String,
+    latest: String,
+    has_update: bool,
+}
+
+#[tauri::command]
+async fn check_self_update(app: AppHandle) -> Result<SelfUpdate, String> {
+    let cfg = config::load_config(&app);
+    let rel =
+        github::get_releases(&app, "1423926549/devstore", Some(&cfg.github_token), true).await?;
+    let latest = github::latest_of(&rel)
+        .map(|r| r.tag.clone())
+        .unwrap_or_default();
+    let current = env!("CARGO_PKG_VERSION").to_string();
+    let has_update = github::is_newer(&latest, &current);
+    Ok(SelfUpdate {
+        current,
+        latest,
+        has_update,
+    })
+}
+
 pub fn run() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
@@ -320,6 +351,8 @@ pub fn run() {
             oauth_login_start,
             oauth_login_wait,
             oauth_login_pkce,
+            app_version,
+            check_self_update,
             list_apps,
             get_app_detail,
             download_install,

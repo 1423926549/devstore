@@ -20,6 +20,7 @@ export function Settings({
   const [draft, setDraft] = useState<AppConfig>(config);
   const [status, setStatus] = useState<AuthStatus | null>(null);
   const [loggingIn, setLoggingIn] = useState(false);
+  const [appVersion, setAppVersion] = useState("");
 
   useEffect(() => setDraft(config), [config]);
 
@@ -31,6 +32,10 @@ export function Settings({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [config.githubToken]);
+
+  useEffect(() => {
+    api.getAppVersion().then(setAppVersion).catch(() => {});
+  }, []);
 
   const saved = JSON.stringify(draft) === JSON.stringify(config);
   const patch = (p: Partial<AppConfig>) => setDraft((d) => ({ ...d, ...p }));
@@ -64,6 +69,19 @@ export function Settings({
     setStatus(null);
     onSave(next);
     push("info", "已退出 GitHub 登录");
+  };
+
+  const checkUpdate = async () => {
+    try {
+      const r = await api.checkSelfUpdate();
+      if (r.hasUpdate) {
+        push("info", `发现新版本 ${r.latest}（当前 v${r.current}），请到「所有软件」里更新`);
+      } else {
+        push("ok", `已是最新版本 v${r.current}`);
+      }
+    } catch (e: any) {
+      push("err", "检查更新失败: " + e);
+    }
   };
 
   return (
@@ -287,6 +305,30 @@ export function Settings({
             <div className="set-row">
               <div className="lbl">启动时检查更新</div>
               <Toggle on={draft.checkOnStartup} onClick={() => patch({ checkOnStartup: !draft.checkOnStartup })} />
+            </div>
+          </div>
+
+          <div className="set-card">
+            <h3>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}>
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 8v4l3 2" />
+              </svg>
+              关于 DevStore
+            </h3>
+            <p className="sub">版本信息与更新检查</p>
+            <div className="set-row">
+              <div className="lbl">当前版本</div>
+              <span className="pill pill-grey">v{appVersion || "—"}</span>
+            </div>
+            <div className="set-row">
+              <div>
+                <div className="lbl">检查更新</div>
+                <div className="hint">从 GitHub 检查是否有新版本</div>
+              </div>
+              <button className="btn btn-install small" onClick={checkUpdate}>
+                检查更新
+              </button>
             </div>
           </div>
         </div>
