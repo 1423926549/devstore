@@ -94,35 +94,39 @@ export function Settings({
             </h3>
             <p className="sub">用 GitHub 账号授权登录（应用内弹窗，点「Authorize」即完成，额度 5000 次/小时）</p>
 
-            <div className="set-row" style={{ display: "block", paddingBottom: 6 }}>
-              <div className="lbl">OAuth App Client ID</div>
-              <div className="hint" style={{ marginBottom: 8 }}>
-                在 GitHub「Settings → Developer settings → OAuth Apps」新建应用，回调地址填{" "}
-                <b style={{ color: "var(--accent)" }}>http://127.0.0.1:43521/callback</b>
+            {draft.oauthClientId && draft.oauthClientSecret ? (
+              <div style={{ fontSize: 12.5, color: "var(--muted)", padding: "6px 0 8px", lineHeight: 1.7 }}>
+                已内置 GitHub OAuth 应用，直接点下方「使用 GitHub 登录」，在弹窗中点
+                <b> Authorize </b>即可，无需填写任何信息。
               </div>
-              <input
-                className="field"
-                style={{ width: "100%" }}
-                placeholder="Client ID，例如 Ov23liXXXXXXXXXXXXXX"
-                value={draft.oauthClientId}
-                onChange={(e) => patch({ oauthClientId: e.target.value })}
-              />
-            </div>
-
-            <div className="set-row" style={{ display: "block", paddingBottom: 6 }}>
-              <div className="lbl">OAuth App Client Secret</div>
-              <div className="hint" style={{ marginBottom: 8 }}>
-                GitHub 网页授权流换取 token 仍需要 Client Secret（仅保存在本机，不上传）
-              </div>
-              <input
-                className="field"
-                style={{ width: "100%" }}
-                type="password"
-                placeholder="Client Secret"
-                value={draft.oauthClientSecret}
-                onChange={(e) => patch({ oauthClientSecret: e.target.value })}
-              />
-            </div>
+            ) : (
+              <>
+                <div className="set-row" style={{ display: "block", paddingBottom: 6 }}>
+                  <div className="lbl">OAuth App Client ID</div>
+                  <div className="hint" style={{ marginBottom: 8 }}>
+                    回调地址需设为 <b style={{ color: "var(--accent)" }}>http://127.0.0.1:43521/callback</b>
+                  </div>
+                  <input
+                    className="field"
+                    style={{ width: "100%" }}
+                    placeholder="Client ID"
+                    value={draft.oauthClientId}
+                    onChange={(e) => patch({ oauthClientId: e.target.value })}
+                  />
+                </div>
+                <div className="set-row" style={{ display: "block", paddingBottom: 6 }}>
+                  <div className="lbl">OAuth App Client Secret</div>
+                  <input
+                    className="field"
+                    style={{ width: "100%" }}
+                    type="password"
+                    placeholder="Client Secret"
+                    value={draft.oauthClientSecret}
+                    onChange={(e) => patch({ oauthClientSecret: e.target.value })}
+                  />
+                </div>
+              </>
+            )}
 
             <div className="set-row">
               <div className="lbl">登录状态</div>

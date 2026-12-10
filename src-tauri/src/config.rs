@@ -9,11 +9,19 @@ use tauri::{AppHandle, Manager};
 pub const DEFAULT_CATALOG_URL: &str =
     "https://api.github.com/repos/1423926549/devstore/contents/store.json?ref=main";
 
-/// GitHub OAuth App 的 client_id（授权码 + PKCE，无需 client_secret）。
-/// 需在 GitHub 注册 OAuth App，并把回调地址设为 http://127.0.0.1:43521/callback。
-pub const DEFAULT_OAUTH_CLIENT_ID: &str = "";
+/// GitHub OAuth App 的 client_id / secret（授权码 + PKCE）。
+/// 通过构建时环境变量注入，避免把 secret 写进公开仓库：
+///   DEVSTORE_CLIENT_ID / DEVSTORE_CLIENT_SECRET
+pub const DEFAULT_OAUTH_CLIENT_ID: &str = match option_env!("DEVSTORE_CLIENT_ID") {
+    Some(v) => v,
+    None => "",
+};
+pub const DEFAULT_OAUTH_CLIENT_SECRET: &str = match option_env!("DEVSTORE_CLIENT_SECRET") {
+    Some(v) => v,
+    None => "",
+};
 
-/// 旧设备流使用的 GitHub CLI client_id，迁移时清空，改用用户自己的 OAuth App。
+/// 旧设备流使用的 GitHub CLI client_id，迁移时清空。
 const LEGACY_GH_CLIENT_ID: &str = "Iv1.b507a08c87ecfe98";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -44,7 +52,7 @@ impl Default for AppConfig {
             catalog_url: DEFAULT_CATALOG_URL.into(),
             github_token: String::new(),
             oauth_client_id: DEFAULT_OAUTH_CLIENT_ID.into(),
-            oauth_client_secret: String::new(),
+            oauth_client_secret: DEFAULT_OAUTH_CLIENT_SECRET.into(),
             download_dir: format!("{}\\Downloads\\DevStore", home),
             installer_type: "exe".into(),
             silent_install: true,
@@ -103,6 +111,15 @@ pub fn load_config(app: &AppHandle) -> AppConfig {
             // 迁移旧版本：设备流的 gh client_id 不适用于 PKCE，清空让用户填自己的
             if c.oauth_client_id == LEGACY_GH_CLIENT_ID {
                 c.oauth_client_id = String::new();
+                let _ = save_config(app, &c);
+            }
+            // 若配置里没有 OAuth 应用信息，则用构建时内置的默认值填充
+            if c.oauth_client_id.trim().is_empty() && !DEFAULT_OAUTH_CLIENT_ID.is_empty() {
+                c.oauth_client_id = DEFAULT_OAUTH_CLIENT_ID.into();
+                let _ = save_config(app, &c);
+            }
+            if c.oauth_client_secret.trim().is_empty() && !DEFAULT_OAUTH_CLIENT_SECRET.is_empty() {
+                c.oauth_client_secret = DEFAULT_OAUTH_CLIENT_SECRET.into();
                 let _ = save_config(app, &c);
             }
             return c;
