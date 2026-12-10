@@ -103,10 +103,7 @@ async fn exchange(
     code: &str,
     verifier: &str,
 ) -> Result<String, String> {
-    let resp = reqwest::Client::builder()
-        .user_agent("DevStore/0.1")
-        .build()
-        .map_err(|e| e.to_string())?
+    let resp = crate::http::build()
         .post("https://github.com/login/oauth/access_token")
         .header("Accept", "application/json")
         .form(&[

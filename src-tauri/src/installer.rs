@@ -20,10 +20,7 @@ pub async fn download(
     url: &str,
     dest: &Path,
 ) -> Result<(), String> {
-    let client = reqwest::Client::builder()
-        .user_agent("DevStore/0.1")
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = crate::http::build();
     let resp = client.get(url).send().await.map_err(|e| format!("下载请求失败: {e}"))?;
     if !resp.status().is_success() {
         return Err(format!("下载失败: HTTP {}", resp.status().as_u16()));

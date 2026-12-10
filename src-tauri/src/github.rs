@@ -126,10 +126,7 @@ struct CatalogCache {
 }
 
 fn client() -> reqwest::Client {
-    reqwest::Client::builder()
-        .user_agent("DevStore/0.1 (+https://github.com/1423926549)")
-        .build()
-        .unwrap_or_default()
+    crate::http::build()
 }
 
 /// GET 请求构造：带上可选的 Bearer Token（登录后可提升额度到 5000/小时）。

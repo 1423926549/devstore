@@ -1,5 +1,6 @@
 mod config;
 mod github;
+mod http;
 mod installer;
 mod oauth;
 
