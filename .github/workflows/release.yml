@@ -1,0 +1,47 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install deps
+        run: npm ci
+
+      - name: Build and publish (Tauri)
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEVSTORE_CLIENT_ID: ${{ secrets.DEVSTORE_CLIENT_ID }}
+          DEVSTORE_CLIENT_SECRET: ${{ secrets.DEVSTORE_CLIENT_SECRET }}
+        with:
+          tagName: v__VERSION__
+          releaseName: "DevStore v__VERSION__"
+          releaseBody: "DevStore v__VERSION__ 自动构建发布。"
+          releaseDraft: false
+          prerelease: false
+          args: ""
