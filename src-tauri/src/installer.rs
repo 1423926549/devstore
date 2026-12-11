@@ -341,19 +341,69 @@ fn find_uninstall_string(full: &str) -> Option<String> {
     None
 }
 
-pub fn uninstall(full: &str) -> Result<(), String> {
-    let mut cmd = find_uninstall_string(full)
-        .ok_or_else(|| "未找到该应用的卸载程序（可能未安装或为免安装版）".to_string())?;
-    let lower = cmd.to_lowercase();
-    if !lower.contains("/s") && lower.contains("uninstall") {
-        cmd.push_str(" /S");
+fn split_uninstall(raw: &str) -> (String, String) {
+    let s = raw.trim();
+    if s.starts_with('"') {
+        if let Some(end) = s[1..].find('"') {
+            let exe = s[1..1 + end].to_string();
+            let args = s[1 + end + 1..].trim().to_string();
+            return (exe, args);
+        }
     }
-    let status = Command::new("cmd")
-        .args(["/C", &cmd])
+    if let Some(i) = s.find(" /") {
+        (s[..i].trim().to_string(), s[i..].trim().to_string())
+    } else {
+        (s.to_string(), String::new())
+    }
+}
+
+fn ulog(msg: &str) {
+    use std::io::Write;
+    if let Ok(base) = std::env::var("APPDATA") {
+        let p = std::path::Path::new(&base)
+            .join("com.devstore.app")
+            .join("uninstall.log");
+        if let Some(dir) = p.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&p) {
+            let _ = writeln!(f, "{}", msg);
+        }
+    }
+}
+
+pub fn uninstall(full: &str) -> Result<(), String> {
+    let raw = find_uninstall_string(full)
+        .ok_or_else(|| "未找到该应用的卸载程序（可能未安装或为免安装版）".to_string())?;
+    ulog(&format!("uninstall {} raw={}", full, raw));
+    let (exe, args) = split_uninstall(&raw);
+    if !Path::new(&exe).exists() {
+        ulog(&format!("uninstaller not found: {}", exe));
+        return Err(format!("卸载程序不存在: {}", exe));
+    }
+    let mut cmd = Command::new(&exe);
+    let mut has_silent = false;
+    for a in args.split_whitespace() {
+        if a.is_empty() {
+            continue;
+        }
+        if a.to_lowercase().starts_with("/s") {
+            has_silent = true;
+        }
+        cmd.arg(a);
+    }
+    if !has_silent {
+        cmd.arg("/S");
+    }
+    let status = cmd
         .status()
-        .map_err(|e| format!("启动卸载程序失败: {e}"))?;
+        .map_err(|e| format!("启动卸载程序失败({}): {e}", exe))?;
+    ulog(&format!("uninstaller exit={:?}", status.code()));
     if !status.success() {
-        return Err(format!("卸载程序返回非零退出码: {:?}", status.code()));
+        return Err(format!(
+            "卸载程序返回码 {:?}（若应用正在运行，请先关闭它再卸载）",
+            status.code()
+        ));
     }
     Ok(())
 }
