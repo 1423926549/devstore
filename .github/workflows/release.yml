@@ -32,6 +32,9 @@ jobs:
       - name: Install deps
         run: npm ci
 
+      - name: Verify Tauri CLI
+        run: npx --yes tauri --version
+
       - name: Build and publish (Tauri)
         uses: tauri-apps/tauri-action@v0
         env:
@@ -39,6 +42,7 @@ jobs:
           DEVSTORE_CLIENT_ID: ${{ secrets.DEVSTORE_CLIENT_ID }}
           DEVSTORE_CLIENT_SECRET: ${{ secrets.DEVSTORE_CLIENT_SECRET }}
         with:
+          tauriScript: npx tauri
           tagName: v__VERSION__
           releaseName: "DevStore v__VERSION__"
           releaseBody: "DevStore v__VERSION__ 自动构建发布。"
