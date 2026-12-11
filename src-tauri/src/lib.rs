@@ -116,8 +116,8 @@ async fn list_apps(app: AppHandle, refresh: bool) -> Result<ListAppsResult, Stri
     let mut store_name = String::new();
     let mut changed = false;
 
-    // 1) 从中央清单读取上架的应用列表
-    let repos = match github::get_catalog(&app, &cfg.catalog_url, Some(&token), refresh).await {
+    // 1) 从中央清单读取上架的应用列表（支持字符串或对象条目 {repo,name,icon}）
+    let entries = match github::get_catalog(&app, &cfg.catalog_url, Some(&token), refresh).await {
         Ok(cat) => {
             if let Some(n) = cat.name {
                 store_name = n;
@@ -131,17 +131,26 @@ async fn list_apps(app: AppHandle, refresh: bool) -> Result<ListAppsResult, Stri
     };
 
     // 2) 逐个拉取 Release 并合并本地安装状态
-    for full in &repos {
-        match github::get_releases(&app, full, Some(&token), refresh).await {
+    for entry in &entries {
+        let full = entry.repo().to_string();
+        match github::get_releases(&app, &full, Some(&token), refresh).await {
             Ok(rel) => {
-                let mut info = github::app_info(full, &rel);
+                let mut info = github::app_info(&full, &rel);
                 github::fill_meta(&app, &mut info, Some(&token), refresh).await;
+                if let Some(nm) = entry.name() {
+                    if !nm.trim().is_empty() {
+                        info.display_name = Some(nm.trim().to_string());
+                    }
+                }
+                if let Some(ip) = entry.icon() {
+                    info.icon_data_url =
+                        github::get_icon(&app, &full, ip, Some(&token), refresh).await;
+                }
 
-                // 已安装判断：优先用记录；没有记录时尝试探测系统里是否已安装
                 // 已安装状态：始终以注册表（真实安装）为准，回退到本地记录
-                let is_self = full == "1423926549/devstore";
-                let rec_version = installed.get(full).map(|r| r.version.clone());
-                let mut detected = crate::installer::detect_install(full);
+                let is_self = full.as_str() == "1423926549/devstore";
+                let rec_version = installed.get(&full).map(|r| r.version.clone());
+                let mut detected = crate::installer::detect_install(&full);
                 if detected.is_none() && is_self {
                     if let Ok(p) = std::env::current_exe() {
                         detected = Some((p, None));

@@ -11,6 +11,17 @@ const ICONS: Record<string, string> = {
   devstore: devstore,
 };
 
+// 运行时由商店清单提供的显示名 / 图标（仓库名字 -> 元数据）
+const META: Record<string, { name?: string; icon?: string }> = {};
+export function setAppMeta(
+  list: Array<{ fullName: string; displayName?: string | null; iconDataUrl?: string | null }>
+) {
+  for (const k of Object.keys(META)) delete META[k];
+  for (const a of list) {
+    META[a.fullName] = { name: a.displayName || undefined, icon: a.iconDataUrl || undefined };
+  }
+}
+
 const GRADS = [
   ["#6d5efc", "#8f5cf7"],
   ["#3b82f6", "#22d3ee"],
@@ -33,6 +44,16 @@ export function AppIcon({
   radius?: number;
 }) {
   const base = baseName(fullName);
+  const meta = META[fullName];
+  if (meta?.icon) {
+    return (
+      <img
+        src={meta.icon}
+        alt={base}
+        style={{ width: size, height: size, borderRadius: radius, flex: "0 0 auto", objectFit: "cover" }}
+      />
+    );
+  }
   const src = ICONS[base];
   if (src) {
     return (
@@ -95,6 +116,8 @@ const NAMES: Record<string, string> = {
 };
 
 export function displayName(full: string): string {
+  const meta = META[full];
+  if (meta?.name) return meta.name;
   const base = baseName(full);
   if (NAMES[base]) return NAMES[base];
   return base.replace(/[-_]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());

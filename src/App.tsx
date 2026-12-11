@@ -8,6 +8,7 @@ import { Detail } from "./components/Detail";
 import { Updates } from "./components/Updates";
 import { Settings } from "./components/Settings";
 import { Toasts, useToasts } from "./components/Toasts";
+import { setAppMeta } from "./ui";
 
 type RouteName = "discover" | "all" | "updates" | "installed" | "settings" | "detail";
 
@@ -35,6 +36,7 @@ export default function App() {
     setLoading(true);
     try {
       const res = await api.listApps(refreshFlag);
+      setAppMeta(res.apps);
       setApps(res.apps);
       setErrors(res.errors);
       if (res.storeName) setStoreName(res.storeName);

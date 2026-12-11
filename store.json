@@ -2,7 +2,11 @@
   "name": "1423926549 的软件商店",
   "apps": [
     "1423926549/devstore",
-    "1423926549/liyu",
+    {
+      "repo": "1423926549/liyu",
+      "name": "梨语",
+      "icon": "client/src-tauri/icons/128x128.png"
+    },
     "1423926549/novafiles",
     "1423926549/ferrodb-studio",
     "1423926549/ashare-radar"

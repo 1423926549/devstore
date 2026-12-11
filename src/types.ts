@@ -39,6 +39,8 @@ export interface AppInfo {
   releaseCount: number;
   assetCount: number;
   installerDownloads: number;
+  displayName?: string | null;
+  iconDataUrl?: string | null;
 }
 
 export interface AppWithState extends AppInfo {

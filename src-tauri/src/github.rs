@@ -1,4 +1,5 @@
 use crate::config;
+use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -40,6 +41,10 @@ pub struct AppInfo {
     pub release_count: usize,
     pub asset_count: usize,
     pub installer_downloads: u64,
+    #[serde(default)]
+    pub display_name: Option<String>,
+    #[serde(default)]
+    pub icon_data_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -108,21 +113,55 @@ struct CacheFile {
     releases: Vec<Release>,
 }
 
-/// 中央清单 store.json 的结构。
+/// 中央清单 store.json 的结构。apps 支持「字符串」或「对象 {repo,name,icon}」。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum AppEntry {
+    Simple(String),
+    Detailed {
+        repo: String,
+        #[serde(default)]
+        name: Option<String>,
+        #[serde(default)]
+        icon: Option<String>,
+    },
+}
+
+impl AppEntry {
+    pub fn repo(&self) -> &str {
+        match self {
+            AppEntry::Simple(s) => s,
+            AppEntry::Detailed { repo, .. } => repo,
+        }
+    }
+    pub fn name(&self) -> Option<&str> {
+        match self {
+            AppEntry::Detailed { name, .. } => name.as_deref(),
+            _ => None,
+        }
+    }
+    pub fn icon(&self) -> Option<&str> {
+        match self {
+            AppEntry::Detailed { icon, .. } => icon.as_deref(),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Catalog {
     #[serde(default)]
     pub name: Option<String>,
     #[serde(default)]
-    pub apps: Vec<String>,
+    pub apps: Vec<AppEntry>,
 }
 
 #[derive(Serialize, Deserialize)]
 struct CatalogCache {
     fetched_at: i64,
     name: Option<String>,
-    apps: Vec<String>,
+    apps: Vec<AppEntry>,
 }
 
 fn client() -> reqwest::Client {
@@ -296,6 +335,8 @@ pub fn app_info(full: &str, releases: &[Release]) -> AppInfo {
             .map(|r| r.assets.iter().filter(|a| is_installer(&a.name)).count())
             .unwrap_or(0),
         installer_downloads,
+        display_name: None,
+        icon_data_url: None,
     }
 }
 
@@ -415,6 +456,80 @@ pub async fn get_catalog(
         let _ = fs::write(&cf, s);
     }
     Ok(cat)
+}
+
+#[derive(Serialize, Deserialize)]
+struct IconCache {
+    fetched_at: i64,
+    data_url: String,
+}
+
+/// 取应用图标并转成 data URL。spec 可为仓库内相对路径或完整 URL。缓存 7 天。
+pub async fn get_icon(
+    app: &AppHandle,
+    full: &str,
+    spec: &str,
+    token: Option<&str>,
+    refresh: bool,
+) -> Option<String> {
+    const TTL: i64 = 7 * 24 * 3600;
+    let dir = config::cache_dir(app).join("icons");
+    let _ = fs::create_dir_all(&dir);
+    let cf = dir.join(format!("{}.json", full.replace('/', "__")));
+    if !refresh {
+        if let Ok(s) = fs::read_to_string(&cf) {
+            if let Ok(c) = serde_json::from_str::<IconCache>(&s) {
+                if now_secs() - c.fetched_at < TTL {
+                    return Some(c.data_url);
+                }
+            }
+        }
+    }
+    let spec = spec.trim();
+    if spec.is_empty() {
+        return None;
+    }
+    let bytes: Option<Vec<u8>> = if spec.starts_with("http://") || spec.starts_with("https://") {
+        match crate::http::build().get(spec).send().await {
+            Ok(r) if r.status().is_success() => r.bytes().await.ok().map(|b| b.to_vec()),
+            _ => None,
+        }
+    } else {
+        let url = format!(
+            "https://api.github.com/repos/{}/contents/{}",
+            full,
+            spec.trim_start_matches('/')
+        );
+        let mut rb = client().get(&url).header("Accept", "application/vnd.github.raw");
+        if let Some(t) = token {
+            if !t.trim().is_empty() {
+                rb = rb.bearer_auth(t.trim());
+            }
+        }
+        match rb.send().await {
+            Ok(r) if r.status().is_success() => r.bytes().await.ok().map(|b| b.to_vec()),
+            _ => None,
+        }
+    };
+    let bytes = bytes?;
+    let low = spec.to_lowercase();
+    let mime = if low.ends_with(".svg") {
+        "image/svg+xml"
+    } else if low.ends_with(".ico") {
+        "image/x-icon"
+    } else if low.ends_with(".jpg") || low.ends_with(".jpeg") {
+        "image/jpeg"
+    } else {
+        "image/png"
+    };
+    let data_url = format!("data:{};base64,{}", mime, STANDARD.encode(&bytes));
+    if let Ok(s) = serde_json::to_string(&IconCache {
+        fetched_at: now_secs(),
+        data_url: data_url.clone(),
+    }) {
+        let _ = fs::write(&cf, s);
+    }
+    Some(data_url)
 }
 
 pub async fn discover(
