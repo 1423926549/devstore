@@ -19,6 +19,7 @@ const defaultConfig: AppConfig = {
   oauthClientSecret: "",
   downloadDir: "C:\\Users\\he142\\Downloads\\DevStore",
   installerType: "exe",
+  installDir: "",
   silentInstall: true,
   autoLaunch: true,
   theme: "light",
@@ -212,6 +213,10 @@ export const mock = {
   },
   async launch(_fullName: string): Promise<string> {
     return "已启动（预览模式）";
+  },
+  async uninstall(fullName: string): Promise<string> {
+    await delay(400);
+    return `已卸载 ${fullName}（预览模式）`;
   },
   async discover(username: string): Promise<DiscoveredRepo[]> {
     await delay(500);

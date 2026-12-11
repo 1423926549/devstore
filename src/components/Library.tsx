@@ -34,6 +34,7 @@ export function AppCard({
   onDetail,
   onInstall,
   onOpen,
+  onUninstall,
   busy,
   prog,
 }: {
@@ -41,6 +42,7 @@ export function AppCard({
   onDetail: (f: string) => void;
   onInstall: (f: string) => void;
   onOpen: (f: string) => void;
+  onUninstall: (f: string) => void;
   busy: boolean;
   prog?: DownloadProgress;
 }) {
@@ -68,21 +70,28 @@ export function AppCard({
       ) : null}
       <div className="card-foot">
         <span className="card-ver">{verText(app)}</span>
-        {app.fullName === "1423926549/devstore" && app.installedVersion ? (
-          <span className="pill pill-ok">运行中</span>
-        ) : app.hasUpdate ? (
-          <button className="btn btn-update" disabled={busy} onClick={() => onInstall(app.fullName)}>
-            {busy ? "更新中…" : "更新"}
-          </button>
-        ) : app.installedVersion ? (
-          <button className="btn btn-open" onClick={() => onOpen(app.fullName)}>
-            打开
-          </button>
-        ) : (
-          <button className="btn btn-install" disabled={busy} onClick={() => onInstall(app.fullName)}>
-            {busy ? "安装中…" : "安装"}
-          </button>
-        )}
+        <div style={{ marginLeft: "auto", display: "flex", gap: 8, alignItems: "center" }}>
+          {app.fullName === "1423926549/devstore" && app.installedVersion ? (
+            <span className="pill pill-ok">运行中</span>
+          ) : app.hasUpdate ? (
+            <button className="btn btn-update" disabled={busy} onClick={() => onInstall(app.fullName)}>
+              {busy ? "更新中…" : "更新"}
+            </button>
+          ) : app.installedVersion ? (
+            <button className="btn btn-open" onClick={() => onOpen(app.fullName)}>
+              打开
+            </button>
+          ) : (
+            <button className="btn btn-install" disabled={busy} onClick={() => onInstall(app.fullName)}>
+              {busy ? "安装中…" : "安装"}
+            </button>
+          )}
+          {app.installedVersion && app.fullName !== "1423926549/devstore" ? (
+            <button className="btn btn-ghost small" onClick={() => onUninstall(app.fullName)}>
+              卸载
+            </button>
+          ) : null}
+        </div>
       </div>
     </div>
   );
@@ -101,6 +110,7 @@ export function Library({
   onDetail,
   onInstall,
   onOpen,
+  onUninstall,
   busy,
   progress,
 }: {
@@ -116,6 +126,7 @@ export function Library({
   onDetail: (f: string) => void;
   onInstall: (f: string) => void;
   onOpen: (f: string) => void;
+  onUninstall: (f: string) => void;
   busy: Record<string, boolean>;
   progress: Record<string, DownloadProgress>;
 }) {
@@ -251,6 +262,7 @@ export function Library({
                 onDetail={onDetail}
                 onInstall={onInstall}
                 onOpen={onOpen}
+                onUninstall={onUninstall}
                 busy={!!busy[a.fullName]}
                 prog={progress[a.fullName]}
               />

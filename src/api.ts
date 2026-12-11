@@ -27,6 +27,8 @@ export const api = {
     IN_TAURI ? invoke("download_install", { fullName }) : mock.install(fullName),
   launch: (fullName: string): Promise<string> =>
     IN_TAURI ? invoke("launch_app", { fullName }) : mock.launch(fullName),
+  uninstall: (fullName: string): Promise<string> =>
+    IN_TAURI ? invoke("uninstall_app", { fullName }) : mock.uninstall(fullName),
   openDownloadDir: (): Promise<void> =>
     IN_TAURI ? invoke("open_download_dir") : Promise.resolve(),
   openUrl: (_url: string): Promise<void> =>

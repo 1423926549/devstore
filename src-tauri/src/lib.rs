@@ -246,8 +246,19 @@ async fn download_install(app: AppHandle, full_name: String) -> Result<String, S
 
     installer::download(&app, &full_name, &asset.download_url, &dest).await?;
 
+    // 计算静默安装目录：<安装目录>\<应用名>；留空则用安装包默认（一般在 C 盘）
+    let install_dir: Option<String> = {
+        let base = cfg.install_dir.trim().trim_end_matches(|c| c == '\\' || c == '/');
+        if base.is_empty() {
+            None
+        } else {
+            let folder = full_name.split('/').last().unwrap_or("app");
+            Some(format!("{}\\{}", base, folder))
+        }
+    };
+
     if cfg.silent_install {
-        installer::silent_install(&dest)?;
+        installer::silent_install(&dest, install_dir.as_deref())?;
     } else {
         installer::run_installer(&dest)?;
     }
@@ -298,6 +309,18 @@ fn launch_app(app: AppHandle, full_name: String) -> Result<String, String> {
         return Ok("已启动".into());
     }
     Err("未找到可启动的程序，可能尚未安装".into())
+}
+
+#[tauri::command]
+fn uninstall_app(app: AppHandle, full_name: String) -> Result<String, String> {
+    if full_name == "1423926549/devstore" {
+        return Err("不能卸载 DevStore 自身".into());
+    }
+    installer::uninstall(&full_name)?;
+    let mut installed = config::load_installed(&app);
+    installed.remove(&full_name);
+    let _ = config::save_installed(&app, &installed);
+    Ok(format!("已卸载 {}", full_name))
 }
 
 #[tauri::command]
@@ -366,6 +389,7 @@ pub fn run() {
             get_app_detail,
             download_install,
             launch_app,
+            uninstall_app,
             open_download_dir,
             open_url
         ])

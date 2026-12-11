@@ -29,6 +29,7 @@ export function Detail({
   onInstall,
   onOpen,
   onOpenUrl,
+  onUninstall,
   busy,
   prog,
 }: {
@@ -38,6 +39,7 @@ export function Detail({
   onInstall: (f: string) => void;
   onOpen: (f: string) => void;
   onOpenUrl: (u: string) => void;
+  onUninstall: (f: string) => void;
   busy: boolean;
   prog?: DownloadProgress;
 }) {
@@ -123,6 +125,11 @@ export function Detail({
                   <button className="btn btn-ghost" disabled={busy} onClick={() => onInstall(info.fullName)}>
                     {busy ? "安装中…" : "重新安装"}
                   </button>
+                  {info.fullName !== "1423926549/devstore" ? (
+                    <button className="btn btn-ghost" onClick={() => onUninstall(info.fullName)}>
+                      卸载
+                    </button>
+                  ) : null}
                 </>
               ) : (
                 <button className="btn btn-primary" disabled={busy} onClick={() => onInstall(info.fullName)}>

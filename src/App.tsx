@@ -124,6 +124,21 @@ export default function App() {
     [push]
   );
 
+  const uninstallApp = useCallback(
+    async (fullName: string) => {
+      if (!window.confirm(`确定卸载「${fullName}」吗？`)) return;
+      try {
+        const m = await api.uninstall(fullName);
+        push("ok", m);
+        await refresh(true);
+        if (route === "detail" && detailName === fullName) setRoute("all");
+      } catch (e: any) {
+        push("err", "卸载失败: " + e);
+      }
+    },
+    [push, refresh, route, detailName]
+  );
+
   const saveConfig = useCallback(
     async (c: AppConfig) => {
       try {
@@ -174,6 +189,7 @@ export default function App() {
             onDetail={openDetail}
             onInstall={installOrUpdate}
             onOpen={openApp}
+            onUninstall={uninstallApp}
             busy={busy}
             progress={progress}
           />
@@ -193,6 +209,7 @@ export default function App() {
             onDetail={openDetail}
             onInstall={installOrUpdate}
             onOpen={openApp}
+            onUninstall={uninstallApp}
             busy={busy}
             progress={progress}
           />
@@ -205,6 +222,7 @@ export default function App() {
             loading={loading}
             onInstall={installOrUpdate}
             onOpen={openApp}
+            onUninstall={uninstallApp}
             onDetail={openDetail}
             onRefresh={() => refresh(true)}
             busy={busy}
@@ -228,6 +246,7 @@ export default function App() {
             onBack={() => setRoute("all")}
             onInstall={installOrUpdate}
             onOpen={openApp}
+            onUninstall={uninstallApp}
             onOpenUrl={(u) => api.openUrl(u).catch(() => {})}
             busy={!!busy[detailName]}
             prog={progress[detailName]}

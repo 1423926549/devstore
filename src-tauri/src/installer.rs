@@ -70,7 +70,7 @@ pub async fn download(
     Ok(())
 }
 
-pub fn silent_install(path: &Path) -> Result<(), String> {
+pub fn silent_install(path: &Path, install_dir: Option<&str>) -> Result<(), String> {
     let ext = path
         .extension()
         .and_then(|e| e.to_str())
@@ -82,8 +82,24 @@ pub fn silent_install(path: &Path) -> Result<(), String> {
             .args(["/i", &p, "/qn", "/norestart"])
             .status()
     } else {
-        // NSIS silent install
-        Command::new(path).arg("/S").status()
+        // NSIS 静默安装；/D=<dir> 指定安装目录（必须是最后一个参数、不能带引号）
+        let mut cmd = Command::new(path);
+        cmd.arg("/S");
+        #[cfg(target_os = "windows")]
+        {
+            if let Some(dir) = install_dir {
+                let d = dir.trim();
+                if !d.is_empty() {
+                    use std::os::windows::process::CommandExt;
+                    cmd.raw_arg(format!("/D={}", d));
+                }
+            }
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = install_dir;
+        }
+        cmd.status()
     }
     .map_err(|e| format!("启动安装程序失败: {e}"))?;
     if !status.success() {
@@ -273,4 +289,71 @@ fn find_exe_in(dir: &Path, depth: u32) -> Option<PathBuf> {
     cands
         .into_iter()
         .max_by_key(|p| p.metadata().map(|m| m.len()).unwrap_or(0))
+}
+
+fn find_uninstall_string(full: &str) -> Option<String> {
+    use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ};
+    use winreg::RegKey;
+    let repo = full.split('/').last().unwrap_or(full);
+    let name_norm = normalize(repo);
+    if name_norm.is_empty() {
+        return None;
+    }
+    let sub_paths = [
+        r"Software\Microsoft\Windows\CurrentVersion\Uninstall",
+        r"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall",
+    ];
+    for hive in [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE] {
+        for sub in sub_paths {
+            let base = match RegKey::predef(hive).open_subkey_with_flags(sub, KEY_READ) {
+                Ok(k) => k,
+                Err(_) => continue,
+            };
+            for k in base.enum_keys().flatten() {
+                let entry = match base.open_subkey_with_flags(&k, KEY_READ) {
+                    Ok(e) => e,
+                    Err(_) => continue,
+                };
+                let disp: String = entry.get_value("DisplayName").unwrap_or_default();
+                let dn = normalize(&disp);
+                if dn.is_empty()
+                    || !(dn == name_norm
+                        || dn.contains(name_norm.as_str())
+                        || name_norm.contains(dn.as_str()))
+                {
+                    continue;
+                }
+                if let Ok(q) = entry.get_value::<String, _>("QuietUninstallString") {
+                    let q = q.trim();
+                    if !q.is_empty() {
+                        return Some(q.to_string());
+                    }
+                }
+                if let Ok(u) = entry.get_value::<String, _>("UninstallString") {
+                    let u = u.trim();
+                    if !u.is_empty() {
+                        return Some(u.to_string());
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+pub fn uninstall(full: &str) -> Result<(), String> {
+    let mut cmd = find_uninstall_string(full)
+        .ok_or_else(|| "未找到该应用的卸载程序（可能未安装或为免安装版）".to_string())?;
+    let lower = cmd.to_lowercase();
+    if !lower.contains("/s") && lower.contains("uninstall") {
+        cmd.push_str(" /S");
+    }
+    let status = Command::new("cmd")
+        .args(["/C", &cmd])
+        .status()
+        .map_err(|e| format!("启动卸载程序失败: {e}"))?;
+    if !status.success() {
+        return Err(format!("卸载程序返回非零退出码: {:?}", status.code()));
+    }
+    Ok(())
 }

@@ -5,6 +5,7 @@ export interface AppConfig {
   oauthClientSecret: string;
   downloadDir: string;
   installerType: string;
+  installDir: string;
   silentInstall: boolean;
   autoLaunch: boolean;
   theme: string;

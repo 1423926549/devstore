@@ -35,6 +35,8 @@ pub struct AppConfig {
     pub oauth_client_secret: String,
     pub download_dir: String,
     pub installer_type: String,
+    #[serde(default)]
+    pub install_dir: String,
     pub silent_install: bool,
     pub auto_launch: bool,
     pub theme: String,
@@ -55,6 +57,7 @@ impl Default for AppConfig {
             oauth_client_secret: DEFAULT_OAUTH_CLIENT_SECRET.into(),
             download_dir: format!("{}\\Downloads\\DevStore", home),
             installer_type: "exe".into(),
+            install_dir: String::new(),
             silent_install: true,
             auto_launch: true,
             theme: "light".into(),

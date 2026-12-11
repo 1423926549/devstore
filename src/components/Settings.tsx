@@ -271,6 +271,19 @@ export function Settings({
                     </button>
                   </div>
                 </div>
+                <div className="set-row">
+                  <div>
+                    <div className="lbl">安装目录</div>
+                    <div className="hint">静默安装到此目录下的子文件夹；留空=安装包默认（一般在 C 盘）</div>
+                  </div>
+                  <input
+                    className="field"
+                    style={{ width: 230 }}
+                    placeholder="例如 D:\Apps"
+                    value={draft.installDir}
+                    onChange={(e) => patch({ installDir: e.target.value })}
+                  />
+                </div>
               </div>
             </div>
           </div>
