@@ -1,4 +1,6 @@
 import React, { useState } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import type { AppDetail, DownloadProgress } from "../types";
 import { AppIcon, displayName, fmtBytes, fmtDate, DownloadIcon, stripV } from "../ui";
 
@@ -202,12 +204,10 @@ export function Detail({
                   <h3>
                     本次更新 <span className="vtag">{info.latestVersion}</span>
                   </h3>
-                  {notes.length > 0 ? (
-                    <ul>
-                      {notes.slice(0, 12).map((n, i) => (
-                        <li key={i}>{n}</li>
-                      ))}
-                    </ul>
+                  {latest && latest.body.trim() ? (
+                    <div className="markdown">
+                      <ReactMarkdown remarkPlugins={[remarkGfm]}>{latest.body}</ReactMarkdown>
+                    </div>
                   ) : (
                     <div style={{ fontSize: 13, color: "var(--faint)" }}>该版本没有填写更新说明。</div>
                   )}
@@ -232,7 +232,9 @@ export function Detail({
                       <b>{r.tag}</b>
                       <span>{fmtDate(r.publishedAt)}</span>
                     </div>
-                    <div className="rel-body">{r.body || "（无更新说明）"}</div>
+                    <div className="rel-body markdown">
+                      <ReactMarkdown remarkPlugins={[remarkGfm]}>{r.body || "（无更新说明）"}</ReactMarkdown>
+                    </div>
                   </div>
                 ))}
               </div>
