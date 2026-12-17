@@ -9,6 +9,16 @@
     },
     "1423926549/novafiles",
     "1423926549/ferrodb-studio",
-    "1423926549/ashare-radar"
+    "1423926549/ashare-radar",
+    {
+      "repo": "1423926549/sky-island-workshop",
+      "name": "浮岛微工坊",
+      "icon": "src-tauri/icons/128x128.png"
+    },
+    {
+      "repo": "1423926549/mistveil-werewolf",
+      "name": "雾隐镇 · 多人桌",
+      "icon": "build/icon.png"
+    }
   ]
 }
