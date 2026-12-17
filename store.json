@@ -19,6 +19,11 @@
       "repo": "1423926549/mistveil-werewolf",
       "name": "雾隐镇 · 多人桌",
       "icon": "build/icon.png"
+    },
+    {
+      "repo": "1423926549/folio",
+      "name": "纸墨写作台",
+      "icon": "src-tauri/icons/128x128.png"
     }
   ]
 }
