@@ -24,6 +24,11 @@
       "repo": "1423926549/folio",
       "name": "纸墨写作台",
       "icon": "src-tauri/icons/128x128.png"
+    },
+    {
+      "repo": "1423926549/pulsedeck-music-player",
+      "name": "流光音乐",
+      "icon": "build/icon.png"
     }
   ]
 }
