@@ -70,7 +70,13 @@ export function Detail({
   const latest = detail.releases.find((r) => !r.prerelease) || detail.releases[0];
   const installed = detail.installedVersion;
   const hasUpdate = installed ? newer(info.latestVersion, installed) : false;
-  const installers = latest ? latest.assets.filter((a) => a.kind === "exe" || a.kind === "msi") : [];
+  const installers = latest
+    ? latest.assets.filter(
+        (a) =>
+          (a.kind === "exe" || a.kind === "msi") &&
+          !/portable|便携|免安装|绿色|standalone|no-?install/i.test(a.name)
+      )
+    : [];
   const notes = latest ? bullets(latest.body) : [];
 
   return (

@@ -124,6 +124,8 @@ pub enum AppEntry {
         name: Option<String>,
         #[serde(default)]
         icon: Option<String>,
+        #[serde(default)]
+        installer: Option<String>,
     },
 }
 
@@ -143,6 +145,13 @@ impl AppEntry {
     pub fn icon(&self) -> Option<&str> {
         match self {
             AppEntry::Detailed { icon, .. } => icon.as_deref(),
+            _ => None,
+        }
+    }
+    /// store.json 里可选的 installer 字段：手动指定「安装版」资产（完整文件名或其中一段，不区分大小写）
+    pub fn installer(&self) -> Option<&str> {
+        match self {
+            AppEntry::Detailed { installer, .. } => installer.as_deref(),
             _ => None,
         }
     }
@@ -204,6 +213,92 @@ pub fn asset_kind(name: &str) -> String {
 pub fn is_installer(name: &str) -> bool {
     let k = asset_kind(name);
     k == "exe" || k == "msi"
+}
+
+/// 文件名看起来像「便携版/免安装版」
+pub fn looks_portable(name: &str) -> bool {
+    let n = name.to_lowercase();
+    [
+        "portable",
+        "便携",
+        "免安装",
+        "绿色",
+        "green",
+        "standalone",
+        "no-install",
+        "noinstall",
+        "single-file",
+    ]
+    .iter()
+    .any(|k| n.contains(k))
+}
+
+/// 文件名看起来像「安装版」（setup / installer / install / 安装 / .msi）
+pub fn looks_installer(name: &str) -> bool {
+    let n = name.to_lowercase();
+    n.ends_with(".msi") || ["setup", "installer", "install", "安装"].iter().any(|k| n.contains(k))
+}
+
+fn url_basename(u: &str) -> &str {
+    let no_q = u.split('?').next().unwrap_or(u);
+    no_q.rsplit('/').next().unwrap_or(no_q)
+}
+
+/// 从 release assets 里挑「安装版」而不是「便携版」。
+/// 顺序：手动 hint → Tauri 更新器 latest.json 指向的资产 → 文件名特征 → 安装类型偏好。
+pub fn pick_installer_asset<'a>(
+    assets: &'a [Asset],
+    want: &str,
+    hint: Option<&str>,
+    updater_urls: &[String],
+) -> Option<&'a Asset> {
+    let all: Vec<&Asset> = assets
+        .iter()
+        .filter(|a| a.kind == "exe" || a.kind == "msi")
+        .collect();
+    if all.is_empty() {
+        return None;
+    }
+    let plausible: Vec<&Asset> = all.iter().cloned().filter(|a| !looks_portable(&a.name)).collect();
+    let pool: Vec<&Asset> = if plausible.is_empty() { all.clone() } else { plausible };
+
+    // 1) 手动指定（store.json 的 installer 字段）
+    if let Some(h) = hint {
+        let h = h.trim().to_lowercase();
+        if !h.is_empty() {
+            if let Some(a) = pool.iter().find(|a| a.name.to_lowercase() == h) {
+                return Some(a);
+            }
+            if let Some(a) = pool.iter().find(|a| a.name.to_lowercase().contains(&h)) {
+                return Some(a);
+            }
+        }
+    }
+
+    // 2) Tauri updater latest.json 的 platforms.*.url 指向的包（通常是安装版）
+    for u in updater_urls {
+        let base = url_basename(u);
+        if !base.is_empty() {
+            if let Some(a) = pool.iter().find(|a| a.name == base) {
+                return Some(a);
+            }
+        }
+    }
+
+    // 3) 文件名像安装包
+    let inst: Vec<&Asset> = pool.iter().cloned().filter(|a| looks_installer(&a.name)).collect();
+    if !inst.is_empty() {
+        if let Some(a) = inst.iter().find(|a| a.kind == want) {
+            return Some(a);
+        }
+        return inst.first().copied();
+    }
+
+    // 4) 按偏好类型兜底
+    if let Some(a) = pool.iter().find(|a| a.kind == want) {
+        return Some(a);
+    }
+    pool.first().copied()
 }
 
 fn map_release(g: GhRelease) -> Release {

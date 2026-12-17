@@ -230,14 +230,38 @@ async fn download_install(app: AppHandle, full_name: String) -> Result<String, S
         .cloned()
         .ok_or_else(|| "该仓库没有可用 Release".to_string())?;
 
-    let want = cfg.installer_type.to_lowercase();
-    let asset = latest
+    // store.json 对象条目里的 installer 字段：手动指定安装版资产
+    let hint: Option<String> = match github::get_catalog(&app, &cfg.catalog_url, Some(&cfg.github_token), false).await {
+        Ok(cat) => cat
+            .apps
+            .iter()
+            .find(|e| e.repo() == full_name)
+            .and_then(|e| e.installer().map(|s| s.to_string())),
+        Err(_) => None,
+    };
+
+    // Tauri updater latest.json → platforms.*.url 指向的包（通常是安装版）
+    let mut updater_urls: Vec<String> = Vec::new();
+    if let Some(uja) = latest
         .assets
         .iter()
-        .filter(|a| github::is_installer(&a.name))
-        .find(|a| a.kind == want)
-        .or_else(|| latest.assets.iter().find(|a| a.kind == "exe"))
-        .or_else(|| latest.assets.iter().find(|a| a.kind == "msi"))
+        .find(|a| a.name.eq_ignore_ascii_case("latest.json"))
+    {
+        if let Ok(resp) = crate::http::build().get(&uja.download_url).send().await {
+            if let Ok(v) = resp.json::<serde_json::Value>().await {
+                if let Some(pl) = v.get("platforms").and_then(|p| p.as_object()) {
+                    for (_, pv) in pl {
+                        if let Some(u) = pv.get("url").and_then(|u| u.as_str()) {
+                            updater_urls.push(u.to_string());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let want = cfg.installer_type.to_lowercase();
+    let asset = github::pick_installer_asset(&latest.assets, &want, hint.as_deref(), &updater_urls)
         .cloned()
         .ok_or_else(|| "该版本没有 exe/msi 安装包".to_string())?;
 
