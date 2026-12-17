@@ -44,6 +44,11 @@
       "repo": "1423926549/wizpulse",
       "name": "脉盘空间",
       "icon": "src-tauri/icons/128x128.png"
+    },
+    {
+      "repo": "1423926549/force-shredder",
+      "name": "极速强删",
+      "icon": "src-tauri/icons/128x128.png"
     }
   ]
 }
