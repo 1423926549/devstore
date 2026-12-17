@@ -182,7 +182,7 @@ export function Detail({
             </div>
           </div>
 
-          <div className="detail-right">
+          <div className={"detail-right" + (tab === "history" ? " history-mode" : "")}>
             <div className="tabs">
               <div className={"tab" + (tab === "info" ? " active" : "")} onClick={() => setTab("info")}>
                 详情
@@ -224,19 +224,21 @@ export function Detail({
                 )}
               </>
             ) : (
-              <div className="notes">
+              <div className="notes rel-notes">
                 <h3>全部版本</h3>
-                {detail.releases.map((r) => (
-                  <div className="rel-item" key={r.tag}>
-                    <div className="rel-ver">
-                      <b>{r.tag}</b>
-                      <span>{fmtDate(r.publishedAt)}</span>
+                <div className="rel-scroll">
+                  {detail.releases.map((r) => (
+                    <div className="rel-item" key={r.tag}>
+                      <div className="rel-ver">
+                        <b>{r.tag}</b>
+                        <span>{fmtDate(r.publishedAt)}</span>
+                      </div>
+                      <div className="rel-body markdown">
+                        <ReactMarkdown remarkPlugins={[remarkGfm]}>{r.body || "（无更新说明）"}</ReactMarkdown>
+                      </div>
                     </div>
-                    <div className="rel-body markdown">
-                      <ReactMarkdown remarkPlugins={[remarkGfm]}>{r.body || "（无更新说明）"}</ReactMarkdown>
-                    </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
             )}
           </div>
